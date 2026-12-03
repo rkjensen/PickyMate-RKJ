@@ -138,12 +138,23 @@ def volume_test(tomos,out,local_volume=None,volume_url=None,truth_path=None):
         shape=np.asarray(vol.shape[::-1])
         a=float(f.voxel_size.x)
         assert vol.ndim==3 and abs(a-13.48)<.03
-        assert np.all(xyz>=0) and np.all(xyz<shape), "Candidate positions outside volume grid"
+        out_of_bounds=~np.all((xyz>=0)&(xyz<shape),axis=1)
+        n_oob=int(out_of_bounds.sum())
+        print("COORDINATE GRID",json.dumps(dict(shape_xyz=shape.tolist(),candidate_min=xyz.min(0).tolist(),candidate_max=xyz.max(0).tolist(),out_of_bounds=n_oob)),flush=True)
+        # Tutorial coordinates include 1 and the full dimension along axes.
+        # That is consistent with one-based indexing, but not proof of it.
+        # Do not silently clip or shift; test the strictly interior subset,
+        # and quantify sensitivity to an explicitly hypothetical -1 offset.
+        assert np.all(xyz>=0) and np.all(xyz<=shape) and n_oob<len(xyz)*.01, "Candidate grid differs beyond the edge convention"
         eligible=np.flatnonzero(np.all((xyz>=20)&(xyz<shape-20),axis=1))
+        label_sensitivity=None
         if truth_path:
             truth=load_truth(truth_path,out/"TS_028_volume_truth.csv")
-            d,_=cKDTree(truth).query(xyz[eligible])
-            eligible=eligible[d<=10]
+            tree=cKDTree(truth)
+            d,_=tree.query(xyz)
+            d1,_=tree.query(xyz-1)
+            label_sensitivity=dict(raw_positive=int((d<=10).sum()),minus_one_positive=int((d1<=10).sum()),changed=int(((d<=10)!=(d1<=10)).sum()))
+            eligible=eligible[d[eligible]<=10]
         assert len(eligible)>=64
         ids=eligible[:64]
         coords=xyz[ids]
@@ -202,6 +213,8 @@ def volume_test(tomos,out,local_volume=None,volume_url=None,truth_path=None):
                     support_min=float(support.min()),recenter_self_correlation=float(score),star_subset=n,
                     shift_recovery_xyz=offset.tolist(),shift_recovery_correlation=float(displaced_score),
                     gui_selected=4,gui_worker_passed=True,ground_truth_matched=bool(truth_path),
+                    out_of_bounds_candidates=n_oob,label_offset_sensitivity=label_sensitivity,
+                    coordinates="strictly interior subset, no automatic offset or clipping",
                     angles="imposed test rotations only",star="generated from actual coordinates")
 def portal_truth(out):
     """Only accept the author's ground-truth point coordinates at 13.48 A."""

@@ -38,3 +38,23 @@ results do not establish superiority across datasets. Original coordinates
 versus portal registration still need checking, and candidate labels are
 proximity-based, not one-to-one ground-truth assignments. See CI artifacts
 for per-tomogram PR curves and full metric tables.
+
+## Independent RELION fixture
+
+Run 47138860738 used the public subtomo2Chimera repository pinned at
+bba776d1022505de928f49547bf32d081506769e (EMPIAR-10064). All 284 Euler
+transforms agreed with the separately generated rounded ChimeraX matrices
+(max component error .004999, translation error .004998 A). A 95-row
+subset preserved all 25 columns and the optics block. The experimental
+64-cubed average passed density crop, average, and self-recenter tests.
+This is not alignment validation on individual experimental subtomograms.
+
+## Coordinate grid diagnostic
+
+Run 47139128127 downloaded the actual TS_028 MRC, but the strict zero-based
+bounds check failed. The tutorial list ranges from 1 to 960, 928, 500
+respectively, consistent with one-based coordinates, not proof of the
+convention. The revised test explicitly reports edge candidates, uses only
+strictly interior coordinates without changing their positions, and measures
+label sensitivity to a hypothetical one-voxel shift. No production import
+convention was silently altered.
