@@ -207,7 +207,10 @@ def export_dataset(working_dirs, destination, class_sets=None, separate_classes=
         if "Recycle Bin" in class_sets:
             raise ValueError("Recycle Bin cannot be exported as a reviewed class.")
     sets = class_sets if class_sets is not None else {"Confirmed": None}
+    if separate_classes and class_sets is None:
+        raise ValueError("Separate classes require explicit set-to-class mapping.")
     groups, seen, snapshots = {}, set(), {}
+    exported_sets = set()
     for working_dir in working_dirs:
         root = Path(working_dir) / ".relion"
         mapping = _mapping(root)
@@ -216,6 +219,7 @@ def export_dataset(working_dirs, destination, class_sets=None, separate_classes=
             if name not in available:
                 continue
             for rec in metadata.load_class_records(working_dir, name):
+                exported_sets.add(name)
                 ref = mapping.get(str(rec["uid"]))
                 if ref is None or ref["xyz"] != [rec[a] for a in "xyz"]:
                     raise ValueError(f"{working_dir}: set {name!r} contains a manual, moved or unmapped particle (UID {rec['uid']}).")
@@ -235,6 +239,9 @@ def export_dataset(working_dirs, destination, class_sets=None, separate_classes=
                 groups.setdefault((*key, cls if separate_classes else None), []).append((ref["row"], cls))
     if not groups:
         raise ValueError("No matching reviewed particles.")
+    missing = set(sets) - exported_sets
+    if missing:
+        raise ValueError("No particles in requested sets: " + ", ".join(sorted(missing)))
     dest = Path(destination)
     dest.mkdir(parents=True, exist_ok=True)
     outputs = []

@@ -62,7 +62,7 @@ including rejected picks); membrane_distance_A (unsigned nearest boundary
 distance); membrane_axis_abs_cos (local PCA surface normal alignment);
 template_score (chosen ORIGINAL STAR column, not mutable ranking score).
 If you provide external features, use the same CSV with uid,x,y,z and numeric
-feature columns. Regenerate after moving picks; missing or non-finite
+feature columns. Regenerate after moving, adding or deleting picks (nearest-particle distances depend on the complete list); missing or non-finite
 values in selected columns are rejected. Feature extraction can use
 significant memory on large dense membrane masks.
 

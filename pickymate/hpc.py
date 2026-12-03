@@ -8,6 +8,7 @@ from pathlib import Path
 import csv
 import hashlib
 import json
+import os
 import shlex
 import shutil
 import sys
@@ -34,7 +35,9 @@ def prepare(manifest, destination, method, model, model_python, repo_root,
     dest = Path(destination).resolve()
     if dest.exists():
         raise ValueError("Choose a new job-plan directory (will not overwrite).")
-    model, model_python = Path(model).resolve(), Path(model_python).resolve()
+    model = Path(model).resolve()
+    # Keep the environment interpreter symlink: resolving it can escape a venv.
+    model_python = Path(os.path.abspath(os.path.expanduser(str(model_python))))
     script = Path(repo_root).resolve()/"tools"/(method+"_embed_picks.py")
     runner_source = Path(__file__).with_name("hpc_runner.py")
     for p in (model,model_python,script):
@@ -48,7 +51,7 @@ def prepare(manifest, destination, method, model, model_python, repo_root,
             if required: raise ValueError(f"Missing {key}.")
             return None
         return (source.parent/val).resolve()
-    jobs=[]; session=[]; seen=set()
+    jobs=[]; session=[]; seen=set(); workdirs=set()
     dest.mkdir(parents=True)
     (dest/"inputs").mkdir(); (dest/"outputs").mkdir(); (dest/"logs").mkdir()
     try:
@@ -100,7 +103,13 @@ def prepare(manifest, destination, method, model, model_python, repo_root,
             jobs.append(dict(command=command,output=str(out),expected=filename,
                              coords_sha256=hashlib.sha256(coord_path.read_bytes()).hexdigest(),
                              coords=str(coord_path)))
-            session.append(dict(tomogram=str(tomo),working_dir=str(resolve(row,"working_dir",False) or dest/"curation"/f"{i:05d}"),
+            working_dir=resolve(row,"working_dir",False) or dest/"curation"/f"{i:05d}"
+            if working_dir in workdirs:
+                raise ValueError("Each tomogram needs a distinct working directory.")
+            workdirs.add(working_dir)
+            if working_dir.exists() and any(working_dir.iterdir()):
+                raise ValueError(f"{working_dir}: use an empty working directory for a new embedding plan.")
+            session.append(dict(tomogram=str(tomo),working_dir=str(working_dir),
                                 embedded_particle_list=str(particle_list),
                                 companion_tomogram=str(emb_volume) if emb_volume!=tomo else "",
                                 apix=apix,star_coordinate_apix=coord_apix,star_ignore_shifts=str(ignore).lower(),

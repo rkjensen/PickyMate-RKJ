@@ -91,6 +91,8 @@ def prepare(directory, tomogram, output=None, mask_path=None, axes_path=None, ap
             raise ValueError("Anisotropic voxel sizes are unsupported.")
         if mask_path:
             with mrcfile.mmap(mask_path,mode="r") as mask:
+                if not np.allclose([mask.voxel_size.x,mask.voxel_size.y,mask.voxel_size.z],a):
+                    raise ValueError("Membrane mask voxel size must match the tomogram.")
                 if not np.all(np.isin(mask.data,[0,1])):
                     raise ValueError("Mask must contain only 0 and 1.")
                 f = context_features(mrc.data,coords,a,radius,mask.data.astype(bool),axes)
