@@ -18,10 +18,30 @@ def main():
     e.add_argument("destination")
     e.add_argument("--class-set",action="append",default=[])
     e.add_argument("--separate-classes",action="store_true")
+    h=sub.add_parser("prepare-slurm")
+    h.add_argument("manifest")
+    h.add_argument("destination")
+    h.add_argument("--method",choices=["tomotwin","cryosiam"],required=True)
+    h.add_argument("--model",required=True)
+    h.add_argument("--model-python",required=True)
+    h.add_argument("--repo-root",required=True)
+    h.add_argument("--partition")
+    h.add_argument("--account")
+    h.add_argument("--gpu",default="gpu:1")
+    h.add_argument("--cpus",type=int,default=4)
+    h.add_argument("--memory",default="32G")
+    h.add_argument("--walltime",default="02:00:00")
+    h.add_argument("--parallel",type=int,default=4)
+    h.add_argument("--batch-size",type=int)
     args=parser.parse_args()
     try:
         if args.cmd=="features":
             print(features.prepare(args.working_dir,args.tomogram,mask_path=args.mask,axes_path=args.axes,apix=args.apix,radius=args.radius,score_column=args.score_column))
+        elif args.cmd=="prepare-slurm":
+            from . import hpc
+            print(hpc.prepare(args.manifest,args.destination,args.method,args.model,args.model_python,args.repo_root,
+                              partition=args.partition,account=args.account,gpu=args.gpu,cpus=args.cpus,
+                              memory=args.memory,walltime=args.walltime,parallel=args.parallel,batch_size=args.batch_size))
         else:
             from .session import Session
             session=Session.from_manifest(args.manifest)

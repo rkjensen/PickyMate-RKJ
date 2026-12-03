@@ -1727,6 +1727,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
         if ranking_method != "original":
             pos = self.picks.embedded_rows(reference_classid)
             neg = self.picks.embedded_rows(negative_classid) if negative_classid is not None else []
+            if negative_classid is not None and len(neg) + (0 if extra_neg is None else len(extra_neg)) < 2:
+                raise ValueError('Selected negative reference requires at least two embedded particles.')
             combined, ref_size = adaptive_ranking.rank_rows(
                 target_rows, pos, neg, array, extra_pos=extra_pos, extra_neg=extra_neg,
                 method=ranking_method, leave_one_out=leave_one_out)

@@ -7,7 +7,7 @@ from . import relion, features, multiclass
 
 def export_dialog(win):
     names=sorted(set(win.sets.values())-{"Recycle Bin"})
-    text,ok=QtWidgets.QInputDialog.getText(win,"Export reviewed sets","Leave blank for Confirmed (preserve class numbers). Otherwise Set=number, separated by commas:",text="")
+    text,ok=QtWidgets.QInputDialog.getText(win,"Export reviewed sets","Leave blank for Confirmed (preserve class numbers). Otherwise Set=number, separated by commas. Current sets: "+", ".join(names),text="")
     if not ok: return
     try:
         classes=None
@@ -69,8 +69,9 @@ def prediction_dialog(win):
         tc=features.load_features(win.picksdir,target_records,cols)
         blocks,contexts,y=[],[],[]
         def collect(directory,array):
+            all_records=features.read_records(directory)
             for r in labels:
-                records=[x for x in features.read_records(directory) if x["set"]==r and x["embedding_row"] is not None]
+                records=[x for x in all_records if x["set"]==r and x["embedding_row"] is not None]
                 if not records: continue
                 rows=[x["embedding_row"] for x in records]
                 if min(rows)<0 or max(rows)>=len(array) or array.shape[1]!=a.shape[1]:

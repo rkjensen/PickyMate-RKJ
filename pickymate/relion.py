@@ -211,7 +211,10 @@ def export_dataset(working_dirs, destination, class_sets=None, separate_classes=
     for working_dir in working_dirs:
         root = Path(working_dir) / ".relion"
         mapping = _mapping(root)
+        available = set(metadata.discover_classes(working_dir))
         for name, cls in sets.items():
+            if name not in available:
+                continue
             for rec in metadata.load_class_records(working_dir, name):
                 ref = mapping.get(str(rec["uid"]))
                 if ref is None or ref["xyz"] != [rec[a] for a in "xyz"]:
