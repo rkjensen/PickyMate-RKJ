@@ -54,7 +54,8 @@ def ground_truth_urls():
     return found
 
 def load_truth(url,path):
-    path.write_bytes(read_url(url))
+    raw=Path(url).read_bytes() if Path(url).is_file() else read_url(url)
+    path.write_bytes(raw)
     # Deposited coordinates are XYZ in the first three CSV columns.
     df=pd.read_csv(path,header=None)
     xyz=df.iloc[:,:3].apply(pd.to_numeric,errors="coerce")
@@ -121,9 +122,16 @@ def fetch_volume(path):
     subprocess.run(["curl","--fail","--location","--retry","2","--connect-timeout","15","--max-time","360","-o",str(path),url],check=True)
     return url
 
-def volume_test(tomos,out):
-    path=out/"TS_028.rec"
-    url=fetch_volume(path)
+def volume_test(tomos,out,local_volume=None,volume_url=None):
+    path=Path(local_volume) if local_volume else out/"TS_028.rec"
+    if local_volume:
+        url=str(path.resolve())
+    elif volume_url:
+        import subprocess
+        subprocess.run(["curl","--fail","--location","--connect-timeout","15","--max-time","360","-o",str(path),volume_url],check=True)
+        url=volume_url
+    else:
+        url=fetch_volume(path)
     xyz,emb=tomos["TS_028"]
     with mrcfile.mmap(path,mode="r",permissive=True) as f:
         vol=f.data
@@ -165,11 +173,55 @@ def volume_test(tomos,out):
         return dict(source=url,shape_zyx=list(vol.shape),voxel_A=a,particles=64,box=32,
                     support_min=float(support.min()),recenter_self_correlation=float(score),star_subset=n,
                     angles="imposed test rotations only",star="generated from actual coordinates")
+def portal_truth(out):
+    """Only accept the author's ground-truth point coordinates at 13.48 A."""
+    from cryoet_data_portal import Client, AnnotationFile
+    client=Client()
+    paths={}
+    for name in ("TS_027","TS_028"):
+        files=AnnotationFile.find(client,[
+            AnnotationFile.annotation_shape.annotation.run.dataset_id==10000,
+            AnnotationFile.annotation_shape.annotation.run.name==name,
+            AnnotationFile.annotation_shape.annotation.object_name=="cytosolic ribosome",
+            AnnotationFile.annotation_shape.annotation.ground_truth_status==True,
+            AnnotationFile.format=="ndjson"])
+        selected=[f for f in files if f.annotation_shape.annotation.deposition_id==10000
+                  and f.source=="dataset_author"
+                  and abs(float(f.tomogram_voxel_spacing.voxel_spacing)-13.48)<.02]
+        if len(selected)!=1:
+            raise ValueError(f"{name}: require one author point annotation on original sampling; got {len(selected)}")
+        f=selected[0]
+        raw=read_url(f.https_path)
+        data=[json.loads(line) for line in raw.splitlines() if line.strip()]
+        if any(p.get("type") not in ("point","orientedPoint") for p in data):
+            raise ValueError("Not a point annotation.")
+        xyz=np.asarray([[p["location"][k] for k in "xyz"] for p in data],float)
+        path=out/(name+"_portal_source.csv")
+        np.savetxt(path,xyz,delimiter=",")
+        print("PORTAL ANNOTATION",name,f.https_path,len(xyz),flush=True)
+        paths[name]=str(path)
+    return paths
+
+def portal_volume_url():
+    from cryoet_data_portal import Client, Tomogram
+    results=Tomogram.find(Client(),[Tomogram.voxel_spacing.run.dataset_id==10000,
+                                   Tomogram.voxel_spacing.run.name=="TS_028"])
+    selected=[t for t in results if t.is_author_submitted and t.deposition_id==10000
+              and abs(float(t.voxel_spacing.voxel_spacing)-13.48)<.02
+              and str(t.scale_0_dimensions).replace(" ","").startswith("960,928,")
+              and all(getattr(t,"offset_"+k) in (0,None) for k in "xyz")]
+    if len(selected)!=1:
+        raise ValueError(f"Expected one original-grid author tomogram, found {len(selected)}")
+    print("PORTAL TOMOGRAM",selected[0].https_mrc_file,flush=True)
+    return selected[0].https_mrc_file
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--out",required=True)
     parser.add_argument("--mode",choices=["embeddings","volume"],required=True)
     parser.add_argument("--truth-027");parser.add_argument("--truth-028")
+    parser.add_argument("--volume",help="Local original TS_028 reconstruction")
+    parser.add_argument("--portal",action="store_true",help="Use CryoET Data Portal dataset 10000 if original archive is inaccessible")
     args=parser.parse_args();out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
     report={"dataset":"EMPIAR-10988","mode":args.mode}
     try:
@@ -178,7 +230,12 @@ def main():
             report["embedding_smoke"]=embedding_smoke(tomos)
             print("REAL EMBEDDING SMOKE",json.dumps(report["embedding_smoke"]),flush=True)
             try:
-                urls={"TS_027":args.truth_027,"TS_028":args.truth_028} if args.truth_027 and args.truth_028 else ground_truth_urls()
+                if args.truth_027 and args.truth_028:
+                    urls={"TS_027":args.truth_027,"TS_028":args.truth_028}
+                elif args.portal:
+                    urls=portal_truth(out)
+                else:
+                    urls=ground_truth_urls()
                 report["benchmark"]=benchmark_real(tomos,out,urls)
                 print("REAL BENCHMARK",json.dumps(report["benchmark"]),flush=True)
             except Exception as exc:
@@ -186,7 +243,7 @@ def main():
                 print("BENCHMARK BLOCKED",repr(exc),flush=True)
                 raise
         else:
-            report["volume"]=volume_test(tomos,out)
+            report["volume"]=volume_test(tomos,out,args.volume,portal_volume_url() if args.portal and not args.volume else None)
             print("REAL VOLUME",json.dumps(report["volume"]),flush=True)
     finally:
         (out/"report.json").write_text(json.dumps(report,indent=2))

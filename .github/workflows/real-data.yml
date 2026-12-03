@@ -22,8 +22,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
-      - run: pip install -e .
-      - run: python tools/validate_real_data.py --mode ${{ matrix.mode }} --out real-results
+      - run: pip install -e . cryoet-data-portal
+      - run: python tools/validate_real_data.py --mode ${{ matrix.mode }} --out real-results --portal
       - uses: actions/upload-artifact@v4
         if: always()
         with:
