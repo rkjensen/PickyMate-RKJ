@@ -161,3 +161,97 @@ def export_particles(working_dir, particles, path):
         raise ValueError("Cannot overwrite the original STAR snapshot.")
     starfile.write(blocks, output, overwrite=True)
     return len(indices)
+
+
+def reserved_uid(working_dir):
+    """Do not recycle deleted/archived STAR UIDs after a restart."""
+    return max(map(int, _mapping(Path(working_dir) / ".relion")), default=-1)
+
+
+def source_rows(working_dir, records):
+    """Return original row references for unchanged particles, keyed by UID."""
+    root = Path(working_dir) / ".relion"
+    mapping = _mapping(root)
+    cache = {}
+    out = {}
+    for rec in records:
+        uid = rec.get("uid")
+        ref = mapping.get(str(uid))
+        if not ref or ref["xyz"] != [rec[a] for a in "xyz"]:
+            continue
+        key = (ref["digest"], ref["block"])
+        if key not in cache:
+            path = root / (key[0] + ".star")
+            if _digest(path) != key[0]:
+                raise ValueError("Original STAR snapshot is corrupted.")
+            blocks, block, table = _read(path)
+            if block != key[1]:
+                raise ValueError("STAR block mismatch.")
+            cache[key] = table
+        out[uid] = cache[key].iloc[ref["row"]].to_dict()
+    return out
+
+
+def export_dataset(working_dirs, destination, class_sets=None, separate_classes=False):
+    """Export reviewed sets across tomograms. Never merge incompatible STAR sources.
+
+    class_sets maps set names to explicit positive RELION class numbers.
+    None exports Confirmed without changing the original class metadata.
+    One output per source digest (and class when separate_classes=True).
+    Validate every selected record before writing any file.
+    """
+    from . import metadata
+    if class_sets is not None:
+        if not class_sets or any(not isinstance(n, int) or n < 1 for n in class_sets.values()):
+            raise ValueError("Assign positive integer RELION class numbers.")
+        if "Recycle Bin" in class_sets:
+            raise ValueError("Recycle Bin cannot be exported as a reviewed class.")
+    sets = class_sets if class_sets is not None else {"Confirmed": None}
+    groups, seen, snapshots = {}, set(), {}
+    for working_dir in working_dirs:
+        root = Path(working_dir) / ".relion"
+        mapping = _mapping(root)
+        for name, cls in sets.items():
+            for rec in metadata.load_class_records(working_dir, name):
+                ref = mapping.get(str(rec["uid"]))
+                if ref is None or ref["xyz"] != [rec[a] for a in "xyz"]:
+                    raise ValueError(f"{working_dir}: set {name!r} contains a manual, moved or unmapped particle (UID {rec['uid']}).")
+                key = (ref["digest"], ref["block"])
+                identity = (*key, ref["row"])
+                if identity in seen:
+                    raise ValueError("Duplicate original STAR row across selected sets/tomograms.")
+                seen.add(identity)
+                path = root / (key[0] + ".star")
+                if key not in snapshots:
+                    if _digest(path) != key[0]:
+                        raise ValueError("Original STAR snapshot is corrupted.")
+                    blocks, block, table = _read(path)
+                    if block != key[1]:
+                        raise ValueError("STAR block mismatch.")
+                    snapshots[key] = (blocks, table)
+                groups.setdefault((*key, cls if separate_classes else None), []).append((ref["row"], cls))
+    if not groups:
+        raise ValueError("No matching reviewed particles.")
+    dest = Path(destination)
+    dest.mkdir(parents=True, exist_ok=True)
+    outputs = []
+    for (digest, block, split), refs in sorted(groups.items(), key=lambda item: str(item[0])):
+        blocks, table = snapshots[(digest, block)]
+        refs.sort()
+        rows = table.iloc[[i for i, _ in refs]].copy()
+        if class_sets is not None:
+            rows["rlnClassNumber"] = [c for _, c in refs]
+        doc = dict(blocks, **{block: rows})
+        filename = "particles_" + digest[:16] + (f"_class{split}" if split is not None else "") + ".star"
+        output = dest / filename
+        if output.exists():
+            raise ValueError(f"Refusing to overwrite {output}; choose an empty output folder.")
+        outputs.append((output, doc, len(rows)))
+    # Stage all files before publishing any output.
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        for output, doc, _ in outputs:
+            starfile.write(doc, Path(tmp) / output.name)
+        for output, _, _ in outputs:
+            # exclusive link avoids accidentally replacing a concurrent export
+            os.link(Path(tmp) / output.name, output)
+    return [(str(p), n) for p, _, n in outputs]

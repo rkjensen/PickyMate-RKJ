@@ -68,6 +68,8 @@ def rank_rows(target_rows, pos_rows, neg_rows, array, *, extra_pos=None,
         own = array[[r for _, r in rows]]
         return own if extra is None else np.vstack([own, _matrix(extra)])
     pos, neg = pool(pos_rows, extra_pos), pool(neg_rows, extra_neg)
+    if (neg_rows or extra_neg is not None) and len(neg) < 2:
+        raise ValueError("At least two embedded negative reference particles are required.")
     targets = array[[r for _, r in target_rows]]
     if method in ("logistic", "uncertainty"):
         if {i for i, _ in target_rows} & {i for i, _ in pos_rows + neg_rows}:

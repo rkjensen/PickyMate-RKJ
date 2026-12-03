@@ -199,6 +199,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
             "same picks can be ranked by each method and compared.")
         self.mfile_save_boxloc = self.mfile.addAction("Export Particle Coordinates...")
         self.mfile.addAction("Export Confirmed to RELION STAR...", self.export_confirmed_star)
+        self.mfile.addAction("Export dataset / classes to STAR...", self.export_dataset_star)
+        self.mfile.addAction("Multiclass / combined feature prediction...", self.predict_classes)
         self.mfile.addSeparator()
         self.load_companion_action = make_action(
             self, "Load Companion Volume...",
@@ -847,7 +849,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
         # moments later.
         normal_records = {name: metadata.load_class_records(self.picksdir, name) for name in normal_names}
         fixed_records = {name: metadata.load_class_records(self.picksdir, name) for name in categories.FIXED_CLASS_NAMES}
-        max_uid = -1
+        max_uid = relion.reserved_uid(self.picksdir)
         for records in list(normal_records.values()) + list(fixed_records.values()):
             for rec in records:
                 if rec["uid"] is not None and rec["uid"] > max_uid:
@@ -1907,6 +1909,14 @@ class TomoBoxer(QtWidgets.QMainWindow):
             path, self.session_name, (self.data.nx, self.data.ny, self.data.nz),
             self.apix, coordinate_apix=coord_apix,
             apply_shifts=not getattr(self.options, "star_ignore_shifts", False))
+
+    def export_dataset_star(self):
+        from . import dataset_tools
+        dataset_tools.export_dialog(self)
+
+    def predict_classes(self):
+        from . import dataset_tools
+        dataset_tools.prediction_dialog(self)
 
     def export_confirmed_star(self):
         path, _ = QtWidgets.QFileDialog.getSaveFileName(
