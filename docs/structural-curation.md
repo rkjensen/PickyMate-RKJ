@@ -43,7 +43,23 @@ fixed-count uniform samples of the accessible mask. This is a geometry-
 conditioned 3D voxel-center null, not an edge-corrected Ripley estimator or
 membrane-surface null. Pointwise envelopes are not simultaneous tests.
 
-Remaining: real-data orientation verification, missing-wedge-aware average,
-full aligned gallery caching, template overlays, mask display, recentering
-GUI and metadata-safe commit, spatial cross-species/orientation statistics,
-GUI HPC submission, and upstream visual baseline review.
+Segmentation overlay: load registered binary mask from Structural menu;
+central slice in translucent cyan, independent of contrast and pick markers.
+Template overlay / recenter suggestions: choose matching cubic MRC and
+orientation. Preview the first particle with template contour; compute
+bounded real-space correlation shifts and export suggested XYZ coordinates.
+No automatic coordinate edits (existing embedding/STAR associations could
+otherwise become stale). The reference and tomogram must have matching
+contrast convention and sampling. The Python fourier_average function
+accepts explicit pre-aligned FFT-grid weights; no automatic missing-wedge
+weight estimation or GUI integration.
+
+Packaging is renamed pickymate-rkj (distribution only; Python package and
+launch commands unchanged). PyPI publication is manual and requires
+fork-specific trusted publishing credentials. Do not install both
+distributions in one environment because their Python module names overlap.
+
+Remaining: real-data orientation verification, tilt-derived missing-wedge
+weights, full aligned gallery caching, safe recenter application, spatial
+cross-species/orientation statistics, GUI HPC submission, upstream visual
+baseline review and further real-data integration tests.

@@ -123,3 +123,75 @@ def duplicates(win):
         win.boxesviewer.replace_selection([records[i]["uid"] for i in remove])
         QtWidgets.QMessageBox.information(win,"Duplicate preview",f"Selected {len(remove)} possible duplicates. Inspect before moving to Recycle Bin. Lower rank preferred; unranked ties use UID.")
     except (ValueError,OSError) as exc:QtWidgets.QMessageBox.warning(win,"Duplicate preview",str(exc))
+
+
+def load_mask(win):
+    path,_=QtWidgets.QFileDialog.getOpenFileName(win,"Registered binary segmentation","","MRC (*.mrc *.rec *.map)")
+    if not path:return
+    try:
+        with mrcfile.open(path,mode="r") as f:
+            if f.data.shape!=win.data.data.shape or not np.allclose([f.voxel_size.x,f.voxel_size.y,f.voxel_size.z],win.apix):
+                raise ValueError("Segmentation must match displayed tomogram shape and isotropic voxel size.")
+            if not np.all(np.isin(f.data,[0,1])):raise ValueError("Expected binary 0/1 mask.")
+            mask=f.data.astype(bool)
+        win._rkj_mask=mask
+        win.update_sliceview()
+    except (ValueError,OSError) as exc:QtWidgets.QMessageBox.warning(win,"Segmentation",str(exc))
+
+
+def template_preview(win):
+    try:
+        records=selected(win)
+        path,_=QtWidgets.QFileDialog.getOpenFileName(win,"Reference MRC in particle frame","","MRC (*.mrc *.map *.rec)")
+        if not path:return
+        with mrcfile.open(path,mode="r") as f:
+            ref=np.array(f.data,dtype=np.float32)
+            if ref.ndim!=3 or len(set(ref.shape))!=1 or not 8<=ref.shape[0]<=128:
+                raise ValueError("Reference must be a cubic 8–128 voxel MRC.")
+            if not np.allclose([f.voxel_size.x,f.voxel_size.y,f.voxel_size.z],win.apix):
+                raise ValueError("Reference sampling must equal tomogram sampling.")
+        conv,ok=QtWidgets.QInputDialog.getItem(win,"Reference orientation","Choose validated reference-to-observed orientation:",["Unaligned","RELION intrinsic ZYZ transpose (experimental)","Active intrinsic ZYZ (alternative)"],0,False)
+        if not ok:return
+        matrices=rotations(win,records,conv)
+        n=ref.shape[0]
+        maxshift,ok=QtWidgets.QInputDialog.getInt(win,"Recenter preview","Maximum integer shift (voxels)",3,0,min(6,n//4))
+        if not ok:return
+        vol=win.data.data
+        def compute(cancel,progress):
+            results=[]
+            for i,rec in enumerate(records):
+                if cancel():raise InterruptedError("Cancelled")
+                xyz=np.array([rec[k] for k in "xyz"])
+                mat=np.eye(3) if matrices is None else matrices[i]
+                cube,support=structural.aligned_crop(vol,xyz,n,mat)
+                if not np.all(support>.999):
+                    results.append((rec["uid"],*xyz,*([np.nan]*4),False,None))
+                else:
+                    delta,score=structural.recenter_suggestion(cube,ref,maxshift)
+                    new=xyz+mat@delta
+                    results.append((rec["uid"],*xyz,*new,score,True,cube if i==0 else None))
+                progress(i+1)
+            return results
+        results=run_worker(win,len(records),compute)
+        import pandas as pd
+        df=pd.DataFrame([r[:-1] for r in results],columns=["uid","x","y","z","suggested_x","suggested_y","suggested_z","correlation","valid"])
+        dlg=QtWidgets.QDialog(win);dlg.setWindowTitle("Template overlay and recenter preview")
+        layout=QtWidgets.QVBoxLayout(dlg)
+        cube=results[0][-1]
+        if cube is not None:
+            fig=Figure(figsize=(8,3))
+            for i,(a,b) in enumerate(((cube[n//2],ref[n//2]),(cube[:,n//2,:],ref[:,n//2,:]),(cube[:,:,n//2],ref[:,:,n//2]))):
+                ax=fig.add_subplot(1,3,i+1);ax.imshow(a,cmap="gray")
+                level=np.percentile(b,85)
+                if b.min()<level<b.max():ax.contour(b,levels=[level],colors=["cyan"],linewidths=.8)
+                ax.axis("off")
+            layout.addWidget(FigureCanvasQTAgg(fig))
+        layout.addWidget(QtWidgets.QLabel(f"{int(df.valid.sum())}/{len(df)} valid suggestions. Cyan: reference contour. Coordinates are NOT changed."))
+        btn=QtWidgets.QPushButton("Export suggested coordinates CSV");layout.addWidget(btn)
+        def save():
+            path,_=QtWidgets.QFileDialog.getSaveFileName(dlg,"Save suggestions","","CSV (*.csv)")
+            if path:
+                if not path.endswith(".csv"):path+=".csv"
+                df.to_csv(path,index=False)
+        btn.clicked.connect(save);dlg.resize(800,400);dlg.exec()
+    except (ValueError,OSError) as exc:QtWidgets.QMessageBox.warning(win,"Template preview",str(exc))

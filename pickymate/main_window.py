@@ -226,6 +226,9 @@ class TomoBoxer(QtWidgets.QMainWindow):
         self.mstructural.addAction("Select possible duplicates...", self.structural_duplicates)
         self.mstructural.addAction("Explore particle features...", self.explore_features)
         self.mstructural.addAction("Save curation checkpoint...", self.curation_checkpoint)
+        self.mstructural.addAction("Load segmentation overlay...", self.load_mask_overlay)
+        self.mstructural.addAction("Hide segmentation overlay", self.clear_mask_overlay)
+        self.mstructural.addAction("Template overlay / recenter suggestions...", self.template_preview)
 
         self._shortcuts_dialog = None
         self.mhelp = self.menuBar().addMenu("Help")
@@ -1918,6 +1921,19 @@ class TomoBoxer(QtWidgets.QMainWindow):
             self.apix, coordinate_apix=coord_apix,
             apply_shifts=not getattr(self.options, "star_ignore_shifts", False))
 
+    def load_mask_overlay(self):
+        from . import structural_dialogs
+        structural_dialogs.load_mask(self)
+
+    def clear_mask_overlay(self):
+        self._rkj_mask = None
+        for view in (self.xyview, self.xzview, self.zyview):
+            view.set_mask_overlay(None)
+
+    def template_preview(self):
+        from . import structural_dialogs
+        structural_dialogs.template_preview(self)
+
     def explore_features(self):
         from . import feature_explorer
         feature_explorer.dialog(self)
@@ -2140,6 +2156,10 @@ class TomoBoxer(QtWidgets.QMainWindow):
             if reslice:
                 img = self.get_slice(loc, self.nlayers(), ax)
                 view.set_data(img, keepcontrast=not self.wbautoc.isChecked())
+                mask = getattr(self, '_rkj_mask', None)
+                if mask is not None:
+                    from .structural import mask_slice
+                    view.set_mask_overlay(mask_slice(mask, ax, loc))
             else:
                 view.update()
 

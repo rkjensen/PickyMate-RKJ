@@ -106,3 +106,34 @@ def recenter_suggestion(cube, reference, max_shift=4):
         if val>best[0]: best=(val,np.array(ix)-max_shift)
     if best[1] is None: raise ValueError("No nonconstant candidate.")
     return best[1][::-1],best[0]
+
+
+def mask_slice(mask, axis, loc):
+    """Match Volume.slab_projection's central-plane orientation."""
+    i=int(round(loc))
+    if axis=="z":return mask[i,:,:]
+    if axis=="y":return mask[:,i,:]
+    if axis=="x":return mask[:,:,i].T
+    raise ValueError("Invalid slice axis.")
+
+
+def fourier_average(cubes, weights):
+    """Weighted Fourier mean of already aligned cubes with explicit weights.
+
+    Each weight is a full unshifted FFT grid in the SAME reference frame as
+    its cube, nonnegative, finite and Hermitian symmetric. No wedge or CTF
+    inference is done here. Zero support is set to zero.
+    """
+    if not len(cubes) or len(cubes)!=len(weights):raise ValueError("Matching cubes and weights required.")
+    shape=np.shape(cubes[0])
+    if len(shape)!=3:raise ValueError("3D cubes required.")
+    num=np.zeros(shape,complex);den=np.zeros(shape,float)
+    ix=np.ix_(*[(-np.arange(n))%n for n in shape])
+    for cube,w in zip(cubes,weights):
+        cube,w=np.asarray(cube,float),np.asarray(w,float)
+        if cube.shape!=shape or w.shape!=shape or not np.isfinite(cube).all() or not np.isfinite(w).all() or np.any(w<0):
+            raise ValueError("Matching finite cubes and nonnegative Fourier weights required.")
+        if not np.allclose(w,w[ix]):raise ValueError("Fourier weights must be Hermitian symmetric.")
+        num+=np.fft.fftn(cube)*w;den+=w
+    spectrum=np.divide(num,den,out=np.zeros_like(num),where=den>0)
+    return np.fft.ifftn(spectrum).real.astype(np.float32),den.astype(np.float32)
