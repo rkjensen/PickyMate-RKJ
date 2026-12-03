@@ -122,7 +122,7 @@ def fetch_volume(path):
     subprocess.run(["curl","--fail","--location","--retry","2","--connect-timeout","15","--max-time","360","-o",str(path),url],check=True)
     return url
 
-def volume_test(tomos,out,local_volume=None,volume_url=None):
+def volume_test(tomos,out,local_volume=None,volume_url=None,truth_path=None):
     path=Path(local_volume) if local_volume else out/"TS_028.rec"
     if local_volume:
         url=str(path.resolve())
@@ -137,8 +137,13 @@ def volume_test(tomos,out,local_volume=None,volume_url=None):
         vol=f.data
         shape=np.asarray(vol.shape[::-1])
         a=float(f.voxel_size.x)
-        assert vol.ndim==3 and a>0
+        assert vol.ndim==3 and abs(a-13.48)<.03
+        assert np.all(xyz>=0) and np.all(xyz<shape), "Candidate positions outside volume grid"
         eligible=np.flatnonzero(np.all((xyz>=20)&(xyz<shape-20),axis=1))
+        if truth_path:
+            truth=load_truth(truth_path,out/"TS_028_volume_truth.csv")
+            d,_=cKDTree(truth).query(xyz[eligible])
+            eligible=eligible[d<=10]
         assert len(eligible)>=64
         ids=eligible[:64]
         coords=xyz[ids]
@@ -153,6 +158,9 @@ def volume_test(tomos,out,local_volume=None,volume_url=None):
         assert np.all(valid>.999)
         delta,score=structural.recenter_suggestion(crop,crop,2)
         assert np.all(delta==0) and score>.999
+        displaced,_=structural.aligned_crop(vol,coords[0]+np.array([2,0,0]),32)
+        offset,displaced_score=structural.recenter_suggestion(displaced,crop,3)
+        assert np.array_equal(offset,[-2,0,0]) and displaced_score>.99
         # STAR created from real coordinates to exercise conversion and
         # metadata roundtrip, NOT claimed to be a deposited RELION file.
         import starfile
@@ -170,8 +178,30 @@ def volume_test(tomos,out,local_volume=None,volume_url=None):
         assert n==16
         for name,data in (("average",avg),("rotated_preview",rotated),("support",support)):
             with mrcfile.new(out/(name+".mrc"),overwrite=True) as m:m.set_data(data);m.voxel_size=a
-        return dict(source=url,shape_zyx=list(vol.shape),voxel_A=a,particles=64,box=32,
+        shape_zyx=list(vol.shape)
+    # Exercise the actual Qt window with real volume and 64 experimental picks.
+    # Native memmap avoids making a second full-volume RAM copy.
+    import argparse
+    from PySide6 import QtWidgets
+    from pickymate.main_window import TomoBoxer
+    from pickymate.structural_dialogs import run_worker
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    opt=argparse.Namespace(mode="3D", label=None, clean=False, apix=None,
+        working_dir=str(out/"gui_work"), particle_lists=[str(p)], native_memmap=True,
+        companion_tomogram=None, embedded_particle_list=None, cryosiam_embeddings=None,
+        cryosiam_umap=None, tomotwin_embeddings=None, tomotwin_umap=None)
+    win=TomoBoxer(opt,datafile=str(path))
+    win.show(); app.processEvents()
+    assert len(win.boxes)==64
+    win.boxesviewer.replace_selection([b.uid for b in win.boxes[:4]])
+    assert len(win.boxesviewer.selected_uids())==4
+    preview,weights=run_worker(win,4,lambda cancel,progress:structural.average(win.data.data,coords[:4],32,cancel=cancel,progress=progress))
+    assert np.isfinite(preview).all() and weights.min()==4
+    win.close_for_switch();app.processEvents()
+    return dict(source=url,shape_zyx=shape_zyx,voxel_A=a,particles=64,box=32,
                     support_min=float(support.min()),recenter_self_correlation=float(score),star_subset=n,
+                    shift_recovery_xyz=offset.tolist(),shift_recovery_correlation=float(displaced_score),
+                    gui_selected=4,gui_worker_passed=True,ground_truth_matched=bool(truth_path),
                     angles="imposed test rotations only",star="generated from actual coordinates")
 def portal_truth(out):
     """Only accept the author's ground-truth point coordinates at 13.48 A."""
@@ -204,13 +234,14 @@ def portal_truth(out):
 
 def portal_volume_url():
     from cryoet_data_portal import Client, Tomogram
-    results=Tomogram.find(Client(),[Tomogram.voxel_spacing.run.dataset_id==10000,
-                                   Tomogram.voxel_spacing.run.name=="TS_028"])
+    results=Tomogram.find(Client(),[Tomogram.run.dataset_id==10000,
+                                   Tomogram.run.name=="TS_028"])
     selected=[t for t in results if t.is_author_submitted and t.deposition_id==10000
-              and abs(float(t.voxel_spacing.voxel_spacing)-13.48)<.02
-              and str(t.scale_0_dimensions).replace(" ","").startswith("960,928,")
+              and abs(float(t.voxel_spacing)-13.48)<.02
+              and int(t.size_x)==960 and int(t.size_y)==928
               and all(getattr(t,"offset_"+k) in (0,None) for k in "xyz")]
     if len(selected)!=1:
+        print("AVAILABLE PORTAL TOMOGRAMS",[(t.id,t.name,t.size_x,t.size_y,t.size_z,t.voxel_spacing,t.is_author_submitted,t.offset_x,t.offset_y,t.offset_z) for t in results],flush=True)
         raise ValueError(f"Expected one original-grid author tomogram, found {len(selected)}")
     print("PORTAL TOMOGRAM",selected[0].https_mrc_file,flush=True)
     return selected[0].https_mrc_file
@@ -243,7 +274,9 @@ def main():
                 print("BENCHMARK BLOCKED",repr(exc),flush=True)
                 raise
         else:
-            report["volume"]=volume_test(tomos,out,args.volume,portal_volume_url() if args.portal and not args.volume else None)
+            volume_url=portal_volume_url() if args.portal and not args.volume else None
+            truth_path=portal_truth(out)["TS_028"] if args.portal else args.truth_028
+            report["volume"]=volume_test(tomos,out,args.volume,volume_url,truth_path)
             print("REAL VOLUME",json.dumps(report["volume"]),flush=True)
     finally:
         (out/"report.json").write_text(json.dumps(report,indent=2))

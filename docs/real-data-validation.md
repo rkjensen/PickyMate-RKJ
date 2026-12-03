@@ -24,3 +24,17 @@ is 10 voxels, and recall is relative to candidates labelled positive, not
 all annotated ribosomes. A real STAR orientation dataset is still necessary
 to validate RELION Euler conventions. Generated STAR rows and imposed rotations
 in the real-density test are engineering checks only.
+
+## Held-out ranking results
+
+Run 47138558456 retrieved author point annotations for TS_027 (1,673 deposited
+points) and TS_028 (5,305 deposited points) from CryoET Data Portal dataset
+10000. 1,319 and 3,749 candidate rows matched within 10 voxels, respectively.
+Mean AP across the two held-out tests: template order .6193, Mahalanobis
+.7974, shrinkage .7940, embedding logistic .7948, nearest-neighbor context
+alone .2917, combined .8181. Combined AP was .8393 and .7970 respectively;
+recall at descriptive 90% precision was .2494 and .00027. These preliminary
+results do not establish superiority across datasets. Original coordinates
+versus portal registration still need checking, and candidate labels are
+proximity-based, not one-to-one ground-truth assignments. See CI artifacts
+for per-tomogram PR curves and full metric tables.
