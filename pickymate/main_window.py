@@ -31,7 +31,7 @@ from .umap_view import UmapWindow
 from .widgets import LabeledSpinBox, RangeSlider, TOOLBAR_BUTTON_STYLE, make_action, space_key_state
 from . import categories
 from . import metadata
-from . import ranking
+from . import ranking, adaptive_ranking, relion
 from . import shortcuts
 from .picks import Particle, Picks
 from .shapes import Shape
@@ -198,6 +198,9 @@ class TomoBoxer(QtWidgets.QMainWindow):
             "Add another method's embeddings to the particles already imported, so the "
             "same picks can be ranked by each method and compared.")
         self.mfile_save_boxloc = self.mfile.addAction("Export Particle Coordinates...")
+        self.mfile.addAction("Export Confirmed to RELION STAR...", self.export_confirmed_star)
+        self.mfile.addAction("Export dataset / classes to STAR...", self.export_dataset_star)
+        self.mfile.addAction("Multiclass / combined feature prediction...", self.predict_classes)
         self.mfile.addSeparator()
         self.load_companion_action = make_action(
             self, "Load Companion Volume...",
@@ -846,7 +849,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
         # moments later.
         normal_records = {name: metadata.load_class_records(self.picksdir, name) for name in normal_names}
         fixed_records = {name: metadata.load_class_records(self.picksdir, name) for name in categories.FIXED_CLASS_NAMES}
-        max_uid = -1
+        max_uid = relion.reserved_uid(self.picksdir)
         for records in list(normal_records.values()) + list(fixed_records.values()):
             for rec in records:
                 if rec["uid"] is not None and rec["uid"] > max_uid:
@@ -1353,12 +1356,13 @@ class TomoBoxer(QtWidgets.QMainWindow):
 
         Returns (unique_name, count) or None if the file had no usable
         coordinates."""
-        coords = metadata.load_particle_list(path)
+        star = self._read_star(path)
+        coords = star.coordinates.tolist() if star is not None else metadata.load_particle_list(path)
         if not coords:
             return None
-        return self._commit_new_set_import(metadata.base_name(path), coords, [None] * len(coords), live)
+        return self._commit_new_set_import(metadata.base_name(path), coords, [None] * len(coords), live, star=star)
 
-    def _commit_new_set_import(self, name, coords, embedding_rows, live):
+    def _commit_new_set_import(self, name, coords, embedding_rows, live, star=None):
         """Shared tail end of import_particle_list and
         import_particle_list_with_embeddings: create a uniquely-named new
         set (auto-suffixed if that name's already taken -- deliberately:
@@ -1401,6 +1405,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
                 self.update_box(i)
             self.initialized = True
 
+        if star is not None:
+            relion.record_import(self.picksdir, star, self.boxes[start:])
         self.save_json(only={clsid})
 
         if live:
@@ -1579,8 +1585,10 @@ class TomoBoxer(QtWidgets.QMainWindow):
         self.last_import_notes = []
 
         coords = None
+        star = None
         if coord_path:
-            coords = metadata.load_particle_list(coord_path)
+            star = self._read_star(coord_path)
+            coords = star.coordinates.tolist() if star is not None else metadata.load_particle_list(coord_path)
             if not coords:
                 raise ValueError(f"No coordinates found in {coord_path!r}.")
 
@@ -1620,7 +1628,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
             umap_xy = umap_data["umap_xy"]
 
         unique_name, count = self._commit_new_set_import(
-            metadata.base_name(name_source), coords, list(range(n)), live)
+            metadata.base_name(name_source), coords, list(range(n)), live, star=star)
 
         self._register_embedding_space(method, "embeddings", full, embeddings_path)
         if umap_xy is not None:
@@ -1636,7 +1644,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
 
     def compute_mahalanobis(self, reference_classid, target_classid, space=None,
                              leave_one_out=False, negative_classid=None,
-                             reference_tomograms=None):
+                             reference_tomograms=None, ranking_method="original"):
         """Score every embedded particle in target_classid by its
         Mahalanobis distance to reference_classid's embedding
         distribution (mean + covariance, built from whichever of the
@@ -1716,21 +1724,34 @@ class TomoBoxer(QtWidgets.QMainWindow):
                     space, self.sets[negative_classid], others, dims)
                 notes += [f"{t}: {why} (far from)" for t, why in not_used]
 
-        positive, ref_size = ranking.scores(
-            target_rows, self.picks.embedded_rows(reference_classid), array,
-            leave_one_out and reference_classid == target_classid, extra_pos,
-            self.sets.get(reference_classid, reference_classid))
-
-        if negative_classid is not None:
-            negative, _ = ranking.scores(
-                target_rows, self.picks.embedded_rows(negative_classid), array,
-                leave_one_out and negative_classid == target_classid, extra_neg,
-                self.sets.get(negative_classid, negative_classid))
-            combined = {i: positive[i] - negative[i] for i in positive if i in negative}
-            skipped += len(positive) - len(combined)
+        if ranking_method != "original":
+            pos = self.picks.embedded_rows(reference_classid)
+            neg = self.picks.embedded_rows(negative_classid) if negative_classid is not None else []
+            if negative_classid is not None and len(neg) + (0 if extra_neg is None else len(extra_neg)) < 2:
+                raise ValueError('Selected negative reference requires at least two embedded particles.')
+            combined, ref_size = adaptive_ranking.rank_rows(
+                target_rows, pos, neg, array, extra_pos=extra_pos, extra_neg=extra_neg,
+                method=ranking_method, leave_one_out=leave_one_out)
+            skipped = target_total - len(combined)
         else:
-            combined = positive
+            positive, ref_size = ranking.scores(
+                target_rows, self.picks.embedded_rows(reference_classid), array,
+                leave_one_out and reference_classid == target_classid, extra_pos,
+                self.sets.get(reference_classid, reference_classid))
 
+            if negative_classid is not None:
+                negative, _ = ranking.scores(
+                    target_rows, self.picks.embedded_rows(negative_classid), array,
+                    leave_one_out and negative_classid == target_classid, extra_neg,
+                    self.sets.get(negative_classid, negative_classid))
+                combined = {i: positive[i] - negative[i] for i in positive if i in negative}
+                skipped += len(positive) - len(combined)
+            else:
+                combined = positive
+
+        for b in self.boxes:
+            if b.classid == target_classid:
+                b.score = None
         for i, d in combined.items():
             self.boxes[i].score = float(d)
 
@@ -1744,11 +1765,15 @@ class TomoBoxer(QtWidgets.QMainWindow):
 
     def menu_file_read_boxloc(self):
         fsp, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Select box coordinate text file", "", "Text files (*.txt);;All files (*)")
+            self, "Select particle file", "", "Particle files (*.txt *.star);;All files (*)")
         if not fsp or not os.path.isfile(fsp):
             return
         name = metadata.base_name(fsp)
-        result = self.import_particle_list(fsp, live=True)
+        try:
+            result = self.import_particle_list(fsp, live=True)
+        except (ValueError, OSError) as exc:
+            QtWidgets.QMessageBox.critical(self, "Import Particle List", str(exc))
+            return
         if result is None:
             QtWidgets.QMessageBox.information(self, "Import Particle List", "No coordinates found in that file.")
             return
@@ -1812,7 +1837,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
         QtWidgets.QMessageBox.information(self, title, msg)
 
     def run_compute_distance(self, target_classid, reference_classid, space, leave_one_out,
-                             negative_classid=None, reference_tomograms=None):
+                             negative_classid=None, reference_tomograms=None, ranking_method="original"):
         """Triggered by the particle list's own inline "Rank by Embedding Distance"
         controls (see ParticleListPanel) -- there's no dialog or menu
         entry point, this is the feature's only one, deliberately
@@ -1824,8 +1849,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
         try:
             result = self.compute_mahalanobis(
                 reference_classid, target_classid, space, leave_one_out, negative_classid,
-                reference_tomograms=reference_tomograms)
-        except ValueError as e:
+                reference_tomograms=reference_tomograms, ranking_method=ranking_method)
+        except (ValueError, np.linalg.LinAlgError) as e:
             self._show_gallery_notice(QtWidgets.QMessageBox.Critical, "Rank Particles", str(e))
             return
         # A one-shot re-layout of the target tab by the score just
@@ -1838,7 +1863,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
                f"{result['reference_size']} particle(s) in \"{self.sets[reference_classid]}\"")
         if negative_classid is not None:
             msg += f", far from \"{self.sets[negative_classid]}\""
-        msg += "."
+        msg += f". Method: {ranking_method}."
         if result["other_tomograms_used"]:
             msg += (f"\nReferences pooled from this tomogram and "
                     f"{len(result['other_tomograms_used'])} other(s): "
@@ -1867,6 +1892,49 @@ class TomoBoxer(QtWidgets.QMainWindow):
         geo = box.frameGeometry()
         geo.moveCenter(self.boxesviewer.geometry().center())
         box.move(geo.topLeft())
+
+    def _read_star(self, path):
+        if not str(path).lower().endswith(".star"):
+            return None
+        # The display voxel size is taken from the MRC header (or --apix).
+        # For legacy RELION coordinates, source pixel size must be supplied
+        # when the coordinates refer to a different binning.
+        coord_apix = getattr(self.options, "star_coordinate_apix", None)
+        if self.initialized:
+            coord_apix, ok = QtWidgets.QInputDialog.getDouble(
+                self, "RELION coordinate pixel size",
+                "Legacy rlnCoordinateXYZ pixel size (Å); centered Å coordinates ignore this:",
+                float(coord_apix or self.apix), 0.001, 1000., 4)
+            if not ok:
+                raise ValueError("STAR import cancelled.")
+        return relion.read_particles(
+            path, self.session_name, (self.data.nx, self.data.ny, self.data.nz),
+            self.apix, coordinate_apix=coord_apix,
+            apply_shifts=not getattr(self.options, "star_ignore_shifts", False))
+
+    def export_dataset_star(self):
+        from . import dataset_tools
+        dataset_tools.export_dialog(self)
+
+    def predict_classes(self):
+        from . import dataset_tools
+        dataset_tools.prediction_dialog(self)
+
+    def export_confirmed_star(self):
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Export confirmed RELION particles", "", "STAR files (*.star)")
+        if not path:
+            return
+        if not path.lower().endswith(".star"):
+            path += ".star"
+        try:
+            particles = [b for b in self.boxes if b.classid == categories.CONFIRMED_ID]
+            n = relion.export_particles(self.picksdir, particles, path)
+        except (ValueError, OSError) as exc:
+            QtWidgets.QMessageBox.critical(self, "STAR export", str(exc))
+            return
+        QtWidgets.QMessageBox.information(self, "STAR export",
+                                          f"Exported {n} original RELION particle rows.")
 
     def menu_file_save_boxloc(self):
         """Picks are already autosaved continuously (see save_picks) -- this

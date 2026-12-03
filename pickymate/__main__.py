@@ -110,7 +110,12 @@ def main():
              "instead of the RAM-saving default (native integer dtype kept as-is, "
              "float32/float64 downcast to float16). Trades some access latency for "
              "full original precision and a much lower RAM ceiling.")
+    parser.add_argument("--apix", type=float, default=None, help="Override tomogram voxel size in Angstrom")
+    parser.add_argument("--star-coordinate-apix", type=float, default=None, help="Legacy STAR coordinate pixel size in Angstrom; defaults to tomogram pixel size")
+    parser.add_argument("--star-ignore-shifts", action="store_true", help="Display original STAR coordinates without subtracting origin shifts")
     options = parser.parse_args()
+    if any(v is not None and (not 0 < v < float('inf')) for v in (options.apix, options.star_coordinate_apix)):
+        parser.error("pixel sizes must be finite and positive")
 
     if options.session and options.tomogram:
         parser.error("give either a tomogram or --session, not both")

@@ -77,7 +77,7 @@ class EmbeddingsImportDialog(QtWidgets.QDialog):
         form.addRow("Method:", self.method_combo)
 
         self.coord_edit = QtWidgets.QLineEdit()
-        self.coord_row = self._file_row(self.coord_edit, "Text files (*.txt);;All files (*)")
+        self.coord_row = self._file_row(self.coord_edit, "Particle files (*.txt *.star);;All files (*)")
         self.coord_label = QtWidgets.QLabel("Particle list:")
         if not attach:
             form.addRow(self.coord_label, self.coord_row)

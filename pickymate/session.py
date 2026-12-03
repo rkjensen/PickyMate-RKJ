@@ -62,6 +62,19 @@ class SessionEntry:
         self.working_dir = resolve("working_dir") or metadata.picks_dir(self.tomogram)
         self.companion = resolve("companion_tomogram")
         self.import_flags = {k: resolve(k) for k in IMPORT_COLUMNS}
+        self.star_options = {}
+        for key in ('apix', 'star_coordinate_apix'):
+            val = (row.get(key) or '').strip()
+            if val:
+                value = float(val)
+                if not np.isfinite(value) or value <= 0:
+                    raise ValueError(f'{key} must be finite and positive.')
+                self.star_options[key] = value
+        shift = (row.get('star_ignore_shifts') or '').strip().lower()
+        if shift:
+            if shift not in ('true','false','1','0'):
+                raise ValueError('star_ignore_shifts must be true or false.')
+            self.star_options['star_ignore_shifts'] = shift in ('true','1')
 
     @property
     def initialized(self) -> bool:
@@ -172,6 +185,8 @@ class Session:
         o.tomogram = e.tomogram
         o.working_dir = e.working_dir
         o.companion_tomogram = e.companion
+        for key, value in e.star_options.items():
+            setattr(o, key, value)
         o.particle_lists = None
         first_open = not e.initialized
         for key in IMPORT_COLUMNS:

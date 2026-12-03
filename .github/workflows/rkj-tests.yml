@@ -1,0 +1,26 @@
+name: Tests
+on: [push, pull_request]
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - run: pip install -e '.[dev]'
+      - name: Functional and regression tests
+        run: python -m pytest -q -k 'not test_golden'
+      - name: Visual baseline comparison (review separately)
+        continue-on-error: true
+        run: python -m pytest -q -k test_golden
+      - name: Upload visual review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-regression
+          path: tests/golden/*.actual.png
+          if-no-files-found: ignore

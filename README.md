@@ -99,3 +99,7 @@ Annotations Using Pretrained Model Embeddings.* Manuscript; a link will be
 added here once it is available.
 
 PickyMate is released under the BSD 3-Clause License.
+
+## RKJ fork enhancements
+
+See [RKJ development guide](docs/rkj-enhancements.md) for experimental RELION integration, dataset exports, alternative ranking, contextual multiclass prediction and SLURM embedding generation.

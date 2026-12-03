@@ -92,6 +92,14 @@ class RankingPanel(QtWidgets.QWidget):
             "Which embedding to measure distances in. Every attached method "
             "contributes its full embedding and, when one was given, its UMAP.")
         controls_row.addWidget(self.compute_distance_space_combo)
+        self.ranking_method_combo = QtWidgets.QComboBox()
+        for label, key in [("Original Mahalanobis", "original"), ("Shrinkage Mahalanobis", "shrinkage"),
+                           ("Cosine centroid", "cosine"), ("k-nearest neighbors", "knn"),
+                           ("Logistic classifier", "logistic"), ("Uncertainty sampling", "uncertainty")]:
+            self.ranking_method_combo.addItem(label, key)
+        self.ranking_method_combo.setToolTip("Alternative methods use the selected embedding space. Logistic and uncertainty require positive and negative examples; uncertainty ranks ambiguous candidates first.")
+        self.ranking_method_combo.currentIndexChanged.connect(self.update_state)
+        controls_row.addWidget(self.ranking_method_combo)
         self.compute_distance_loo_check = QtWidgets.QCheckBox("Leave-One-Out")
         controls_row.addWidget(self.compute_distance_loo_check)
         loo_help_button = QtWidgets.QToolButton()
@@ -252,17 +260,21 @@ class RankingPanel(QtWidgets.QWidget):
             "No embeddings are loaded -- import a particle list with an embeddings "
             "bundle attached first (File > Import Particle List with Embeddings...).")
 
-        can_run = group_enabled and not conflict
+        method = self.ranking_method_combo.currentData()
+        classifier = method in ("logistic", "uncertainty")
+        classifier_invalid = classifier and (negative_cid is None or cid in (reference_cid, negative_cid))
+        can_run = group_enabled and not conflict and not classifier_invalid
         self.compute_distance_button.setEnabled(can_run)
         self.rank_action.setEnabled(can_run)
         self.compute_distance_button.setToolTip(
             "\"close to\" and \"far from\" can't be the same set." if conflict
+            else "Choose two reference sets distinct from the target for classification." if classifier_invalid
             else self._compute_distance_button_tip)
 
         # Leave-one-out is relevant (and only ever applied) to whichever
         # term -- "close to", "far from", or both -- actually equals the
         # current tab; see TomoBoxer.compute_mahalanobis.
-        same = group_enabled and (reference_cid == cid or negative_cid == cid)
+        same = group_enabled and not classifier and (reference_cid == cid or negative_cid == cid)
         self.compute_distance_loo_check.setEnabled(same)
         if not same:
             self.compute_distance_loo_check.setChecked(False)
@@ -284,7 +296,8 @@ class RankingPanel(QtWidgets.QWidget):
             leave_one_out=(self.compute_distance_loo_check.isEnabled()
                             and self.compute_distance_loo_check.isChecked()),
             negative_classid=self.compute_distance_negative_combo.currentData(),
-            reference_tomograms=self.reference_tomograms())
+            reference_tomograms=self.reference_tomograms(),
+            ranking_method=self.ranking_method_combo.currentData())
 
     # -- reference scope (multi-tomogram sessions) ------------------------------
     def reference_tomograms(self):
