@@ -31,7 +31,7 @@ from .umap_view import UmapWindow
 from .widgets import LabeledSpinBox, RangeSlider, TOOLBAR_BUTTON_STYLE, make_action, space_key_state
 from . import categories
 from . import metadata
-from . import ranking, adaptive_ranking
+from . import ranking, adaptive_ranking, relion
 from . import shortcuts
 from .picks import Particle, Picks
 from .shapes import Shape
@@ -198,6 +198,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
             "Add another method's embeddings to the particles already imported, so the "
             "same picks can be ranked by each method and compared.")
         self.mfile_save_boxloc = self.mfile.addAction("Export Particle Coordinates...")
+        self.mfile.addAction("Export Confirmed to RELION STAR...", self.export_confirmed_star)
         self.mfile.addSeparator()
         self.load_companion_action = make_action(
             self, "Load Companion Volume...",
@@ -1353,12 +1354,13 @@ class TomoBoxer(QtWidgets.QMainWindow):
 
         Returns (unique_name, count) or None if the file had no usable
         coordinates."""
-        coords = metadata.load_particle_list(path)
+        star = self._read_star(path)
+        coords = star.coordinates.tolist() if star is not None else metadata.load_particle_list(path)
         if not coords:
             return None
-        return self._commit_new_set_import(metadata.base_name(path), coords, [None] * len(coords), live)
+        return self._commit_new_set_import(metadata.base_name(path), coords, [None] * len(coords), live, star=star)
 
-    def _commit_new_set_import(self, name, coords, embedding_rows, live):
+    def _commit_new_set_import(self, name, coords, embedding_rows, live, star=None):
         """Shared tail end of import_particle_list and
         import_particle_list_with_embeddings: create a uniquely-named new
         set (auto-suffixed if that name's already taken -- deliberately:
@@ -1401,6 +1403,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
                 self.update_box(i)
             self.initialized = True
 
+        if star is not None:
+            relion.record_import(self.picksdir, star, self.boxes[start:])
         self.save_json(only={clsid})
 
         if live:
@@ -1579,8 +1583,10 @@ class TomoBoxer(QtWidgets.QMainWindow):
         self.last_import_notes = []
 
         coords = None
+        star = None
         if coord_path:
-            coords = metadata.load_particle_list(coord_path)
+            star = self._read_star(coord_path)
+            coords = star.coordinates.tolist() if star is not None else metadata.load_particle_list(coord_path)
             if not coords:
                 raise ValueError(f"No coordinates found in {coord_path!r}.")
 
@@ -1620,7 +1626,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
             umap_xy = umap_data["umap_xy"]
 
         unique_name, count = self._commit_new_set_import(
-            metadata.base_name(name_source), coords, list(range(n)), live)
+            metadata.base_name(name_source), coords, list(range(n)), live, star=star)
 
         self._register_embedding_space(method, "embeddings", full, embeddings_path)
         if umap_xy is not None:
@@ -1755,11 +1761,15 @@ class TomoBoxer(QtWidgets.QMainWindow):
 
     def menu_file_read_boxloc(self):
         fsp, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Select box coordinate text file", "", "Text files (*.txt);;All files (*)")
+            self, "Select particle file", "", "Particle files (*.txt *.star);;All files (*)")
         if not fsp or not os.path.isfile(fsp):
             return
         name = metadata.base_name(fsp)
-        result = self.import_particle_list(fsp, live=True)
+        try:
+            result = self.import_particle_list(fsp, live=True)
+        except (ValueError, OSError) as exc:
+            QtWidgets.QMessageBox.critical(self, "Import Particle List", str(exc))
+            return
         if result is None:
             QtWidgets.QMessageBox.information(self, "Import Particle List", "No coordinates found in that file.")
             return
@@ -1878,6 +1888,41 @@ class TomoBoxer(QtWidgets.QMainWindow):
         geo = box.frameGeometry()
         geo.moveCenter(self.boxesviewer.geometry().center())
         box.move(geo.topLeft())
+
+    def _read_star(self, path):
+        if not str(path).lower().endswith(".star"):
+            return None
+        # The display voxel size is taken from the MRC header (or --apix).
+        # For legacy RELION coordinates, source pixel size must be supplied
+        # when the coordinates refer to a different binning.
+        coord_apix = getattr(self.options, "star_coordinate_apix", None)
+        if self.initialized:
+            coord_apix, ok = QtWidgets.QInputDialog.getDouble(
+                self, "RELION coordinate pixel size",
+                "Legacy rlnCoordinateXYZ pixel size (Å); centered Å coordinates ignore this:",
+                float(coord_apix or self.apix), 0.001, 1000., 4)
+            if not ok:
+                raise ValueError("STAR import cancelled.")
+        return relion.read_particles(
+            path, self.session_name, (self.data.nx, self.data.ny, self.data.nz),
+            self.apix, coordinate_apix=coord_apix,
+            apply_shifts=not getattr(self.options, "star_ignore_shifts", False))
+
+    def export_confirmed_star(self):
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Export confirmed RELION particles", "", "STAR files (*.star)")
+        if not path:
+            return
+        if not path.lower().endswith(".star"):
+            path += ".star"
+        try:
+            particles = [b for b in self.boxes if b.classid == categories.CONFIRMED_ID]
+            n = relion.export_particles(self.picksdir, particles, path)
+        except (ValueError, OSError) as exc:
+            QtWidgets.QMessageBox.critical(self, "STAR export", str(exc))
+            return
+        QtWidgets.QMessageBox.information(self, "STAR export",
+                                          f"Exported {n} original RELION particle rows.")
 
     def menu_file_save_boxloc(self):
         """Picks are already autosaved continuously (see save_picks) -- this
