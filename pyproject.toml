@@ -17,6 +17,8 @@ dependencies = [
     "pandas>=1.5",
     # the session map: one UMAP over every tomogram of a session
     "umap-learn>=0.5",
+    "scikit-learn>=1.2",
+    "starfile>=0.5.10",
 ]
 
 [project.urls]

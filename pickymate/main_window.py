@@ -31,7 +31,7 @@ from .umap_view import UmapWindow
 from .widgets import LabeledSpinBox, RangeSlider, TOOLBAR_BUTTON_STYLE, make_action, space_key_state
 from . import categories
 from . import metadata
-from . import ranking
+from . import ranking, adaptive_ranking
 from . import shortcuts
 from .picks import Particle, Picks
 from .shapes import Shape
@@ -1636,7 +1636,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
 
     def compute_mahalanobis(self, reference_classid, target_classid, space=None,
                              leave_one_out=False, negative_classid=None,
-                             reference_tomograms=None):
+                             reference_tomograms=None, ranking_method="original"):
         """Score every embedded particle in target_classid by its
         Mahalanobis distance to reference_classid's embedding
         distribution (mean + covariance, built from whichever of the
@@ -1716,21 +1716,32 @@ class TomoBoxer(QtWidgets.QMainWindow):
                     space, self.sets[negative_classid], others, dims)
                 notes += [f"{t}: {why} (far from)" for t, why in not_used]
 
-        positive, ref_size = ranking.scores(
-            target_rows, self.picks.embedded_rows(reference_classid), array,
-            leave_one_out and reference_classid == target_classid, extra_pos,
-            self.sets.get(reference_classid, reference_classid))
-
-        if negative_classid is not None:
-            negative, _ = ranking.scores(
-                target_rows, self.picks.embedded_rows(negative_classid), array,
-                leave_one_out and negative_classid == target_classid, extra_neg,
-                self.sets.get(negative_classid, negative_classid))
-            combined = {i: positive[i] - negative[i] for i in positive if i in negative}
-            skipped += len(positive) - len(combined)
+        if ranking_method != "original":
+            pos = self.picks.embedded_rows(reference_classid)
+            neg = self.picks.embedded_rows(negative_classid) if negative_classid is not None else []
+            combined, ref_size = adaptive_ranking.rank_rows(
+                target_rows, pos, neg, array, extra_pos=extra_pos, extra_neg=extra_neg,
+                method=ranking_method, leave_one_out=leave_one_out)
+            skipped = target_total - len(combined)
         else:
-            combined = positive
+            positive, ref_size = ranking.scores(
+                target_rows, self.picks.embedded_rows(reference_classid), array,
+                leave_one_out and reference_classid == target_classid, extra_pos,
+                self.sets.get(reference_classid, reference_classid))
 
+            if negative_classid is not None:
+                negative, _ = ranking.scores(
+                    target_rows, self.picks.embedded_rows(negative_classid), array,
+                    leave_one_out and negative_classid == target_classid, extra_neg,
+                    self.sets.get(negative_classid, negative_classid))
+                combined = {i: positive[i] - negative[i] for i in positive if i in negative}
+                skipped += len(positive) - len(combined)
+            else:
+                combined = positive
+
+        for b in self.boxes:
+            if b.classid == target_classid:
+                b.score = None
         for i, d in combined.items():
             self.boxes[i].score = float(d)
 
@@ -1812,7 +1823,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
         QtWidgets.QMessageBox.information(self, title, msg)
 
     def run_compute_distance(self, target_classid, reference_classid, space, leave_one_out,
-                             negative_classid=None, reference_tomograms=None):
+                             negative_classid=None, reference_tomograms=None, ranking_method="original"):
         """Triggered by the particle list's own inline "Rank by Embedding Distance"
         controls (see ParticleListPanel) -- there's no dialog or menu
         entry point, this is the feature's only one, deliberately
@@ -1824,8 +1835,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
         try:
             result = self.compute_mahalanobis(
                 reference_classid, target_classid, space, leave_one_out, negative_classid,
-                reference_tomograms=reference_tomograms)
-        except ValueError as e:
+                reference_tomograms=reference_tomograms, ranking_method=ranking_method)
+        except (ValueError, np.linalg.LinAlgError) as e:
             self._show_gallery_notice(QtWidgets.QMessageBox.Critical, "Rank Particles", str(e))
             return
         # A one-shot re-layout of the target tab by the score just
@@ -1838,7 +1849,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
                f"{result['reference_size']} particle(s) in \"{self.sets[reference_classid]}\"")
         if negative_classid is not None:
             msg += f", far from \"{self.sets[negative_classid]}\""
-        msg += "."
+        msg += f". Method: {ranking_method}."
         if result["other_tomograms_used"]:
             msg += (f"\nReferences pooled from this tomogram and "
                     f"{len(result['other_tomograms_used'])} other(s): "
