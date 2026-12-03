@@ -63,6 +63,11 @@ class SessionEntry:
         self.companion = resolve("companion_tomogram")
         self.import_flags = {k: resolve(k) for k in IMPORT_COLUMNS}
         self.star_options = {}
+        base = (row.get("coordinate_base") or "").strip()
+        if base:
+            if base not in ("0", "1"):
+                raise ValueError("coordinate_base must be 0 or 1")
+            self.star_options["coordinate_base"] = int(base)
         for key in ('apix', 'star_coordinate_apix'):
             val = (row.get(key) or '').strip()
             if val:

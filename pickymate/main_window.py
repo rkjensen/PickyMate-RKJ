@@ -915,10 +915,11 @@ class TomoBoxer(QtWidgets.QMainWindow):
             seen_uids.add(b.uid)
 
         shape = [self.data.nx, self.data.ny, self.data.nz]
-        for b in self.boxes:
-            b.x = int(np.clip(round(b.x), 1, shape[0] - 1))
-            b.y = int(np.clip(round(b.y), 1, shape[1] - 1))
-            b.z = int(np.clip(round(b.z), 1, shape[2] - 1))
+        from .coordinates import normalize
+        if self.boxes:
+            coords = normalize([(b.x,b.y,b.z) for b in self.boxes], shape, 0)
+            for b, xyz in zip(self.boxes, coords):
+                b.x, b.y, b.z = map(int, np.rint(xyz))
 
         self.picks.rebuild_indices()  # the uid repair above changed uids after they were indexed
 
@@ -1340,7 +1341,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
             self, "Save",
             f"Every set's picks and box sizes have been saved to:\n{self.picksdir}")
 
-    def import_particle_list(self, path, live=True):
+    def import_particle_list(self, path, live=True, coordinate_base=None):
         """Import a plain-text "x y z" coordinate file (metadata.
         load_particle_list -- see there for the input format) as a brand
         new set, named after the file (auto-suffixed if that name's
@@ -1369,7 +1370,22 @@ class TomoBoxer(QtWidgets.QMainWindow):
         coords = star.coordinates.tolist() if star is not None else metadata.load_particle_list(path)
         if not coords:
             return None
+        if star is None:
+            coords = self._normalize_import_coordinates(coords, coordinate_base)
         return self._commit_new_set_import(metadata.base_name(path), coords, [None] * len(coords), live, star=star)
+
+    def _normalize_import_coordinates(self, coords, coordinate_base=None):
+        from .coordinates import normalize
+        base = getattr(self.options, "coordinate_base", 0) if coordinate_base is None else coordinate_base
+        return normalize(coords, (self.data.nx, self.data.ny, self.data.nz), base).tolist()
+
+    def _choose_coordinate_base(self):
+        choice, ok = QtWidgets.QInputDialog.getItem(
+            self, "Particle coordinate convention",
+            "Input XYZ coordinates (existing saved sets are always zero-based):",
+            ["Zero-based (NumPy)", "One-based (GAPSTOP / motive list)"],
+            int(getattr(self.options, "coordinate_base", 0)), False)
+        return (int(choice.startswith("One")) if ok else None)
 
     def _commit_new_set_import(self, name, coords, embedding_rows, live, star=None):
         """Shared tail end of import_particle_list and
@@ -1398,14 +1414,13 @@ class TomoBoxer(QtWidgets.QMainWindow):
             n += 1
             unique_name = f"{name}_{n}"
 
-        clsid = self.new_set(unique_name)
-
+        from .coordinates import normalize
         shape = [self.data.nx, self.data.ny, self.data.nz]
+        coords = normalize(coords, shape, 0)
+        clsid = self.new_set(unique_name)
         start = len(self.boxes)
         for (x, y, z), embedding_row in zip(coords, embedding_rows):
-            x = int(np.clip(round(x), 1, shape[0] - 1))
-            y = int(np.clip(round(y), 1, shape[1] - 1))
-            z = int(np.clip(round(z), 1, shape[2] - 1))
+            x, y, z = map(int, np.rint([x, y, z]))
             self.picks.add(Particle(x, y, z, clsid, self.picks.new_uid(), embedding_row))
 
         if live:
@@ -1534,7 +1549,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
         known = ~np.isnan(row_coords[:, 0])
         if not known.any():
             return
-        if not np.allclose(own_coords[known], row_coords[known], atol=1.0):
+        if not np.allclose(own_coords[known], row_coords[known], atol=1.0, rtol=0):
             raise ValueError(
                 f"{path!r}'s own recorded coordinates don't match the particles "
                 f"already here, row for row -- it doesn't appear to describe the "
@@ -1556,7 +1571,7 @@ class TomoBoxer(QtWidgets.QMainWindow):
                 f"If that's a different binning, the rankings won't mean anything.")
 
     def import_particle_list_with_embeddings(self, coord_path, embeddings_path, umap_path=None,
-                                              live=True, method="cryosiam"):
+                                              live=True, method="cryosiam", coordinate_base=None):
         """Like import_particle_list, but also attaches a matched
         embeddings bundle: assigns embedding_row = 0..N-1 positionally
         (matching the row order shared by the coordinate file and the
@@ -1636,6 +1651,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
             self._check_against_rows(umap_data.get("coords_xyz"), listed, umap_path)
             umap_xy = umap_data["umap_xy"]
 
+        if star is None:
+            coords = self._normalize_import_coordinates(coords, coordinate_base)
         unique_name, count = self._commit_new_set_import(
             metadata.base_name(name_source), coords, list(range(n)), live, star=star)
 
@@ -1779,7 +1796,10 @@ class TomoBoxer(QtWidgets.QMainWindow):
             return
         name = metadata.base_name(fsp)
         try:
-            result = self.import_particle_list(fsp, live=True)
+            base = 0 if fsp.lower().endswith(".star") else self._choose_coordinate_base()
+            if base is None:
+                return
+            result = self.import_particle_list(fsp, live=True, coordinate_base=base)
         except (ValueError, OSError) as exc:
             QtWidgets.QMessageBox.critical(self, "Import Particle List", str(exc))
             return
@@ -1808,8 +1828,11 @@ class TomoBoxer(QtWidgets.QMainWindow):
                 "CryoSIAM embeddings carry no coordinates, so a particle list is required too.")
             return
         try:
+            base = 0 if coord_path and coord_path.lower().endswith(".star") else self._choose_coordinate_base()
+            if base is None:
+                return
             unique_name, count = self.import_particle_list_with_embeddings(
-                coord_path, emb_path, umap_path, live=True, method=method)
+                coord_path, emb_path, umap_path, live=True, method=method, coordinate_base=base)
         except (ValueError, OSError) as e:
             QtWidgets.QMessageBox.critical(self, "Import Particle List with Embeddings", str(e))
             return
@@ -2240,14 +2263,11 @@ class TomoBoxer(QtWidgets.QMainWindow):
         return rr <= bs ** 2
 
     def _clamp_to_volume(self, x, y, z):
-        # Lower bound of 1, not 0, to match every other coordinate-clamping
-        # path in this file (see __init__'s load-time clip and
-        # _commit_new_set_import) rather than being the one place that
-        # disagrees with them at the very edge voxel.
+        # Manual dragging may clamp to the actual zero-based array bounds.
         return (
-            max(1, min(x, self.data.nx - 1)),
-            max(1, min(y, self.data.ny - 1)),
-            max(1, min(z, self.data.nz - 1)),
+            max(0, min(x, self.data.nx - 1)),
+            max(0, min(y, self.data.ny - 1)),
+            max(0, min(z, self.data.nz - 1)),
         )
 
     def del_box(self, delids, record_undo=True):
