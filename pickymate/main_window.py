@@ -220,6 +220,10 @@ class TomoBoxer(QtWidgets.QMainWindow):
         self.mview = self.menuBar().addMenu("View")
         self.mset = self.menuBar().addMenu("Set")
         self.msettings = self.menuBar().addMenu("Settings")
+        self.mstructural = self.menuBar().addMenu("Structural")
+        self.mstructural.addAction("Aligned particle preview gallery...", lambda: self.structural_preview(True))
+        self.mstructural.addAction("Average selected particles...", lambda: self.structural_preview(False))
+        self.mstructural.addAction("Select possible duplicates...", self.structural_duplicates)
 
         self._shortcuts_dialog = None
         self.mhelp = self.menuBar().addMenu("Help")
@@ -1911,6 +1915,14 @@ class TomoBoxer(QtWidgets.QMainWindow):
             path, self.session_name, (self.data.nx, self.data.ny, self.data.nz),
             self.apix, coordinate_apix=coord_apix,
             apply_shifts=not getattr(self.options, "star_ignore_shifts", False))
+
+    def structural_preview(self, gallery):
+        from . import structural_dialogs
+        structural_dialogs.preview(self, gallery)
+
+    def structural_duplicates(self):
+        from . import structural_dialogs
+        structural_dialogs.duplicates(self)
 
     def export_dataset_star(self):
         from . import dataset_tools

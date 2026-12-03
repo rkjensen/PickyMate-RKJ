@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pickymate"
-version = "0.1.1"
+name = "pickymate-rkj"
+version = "0.2.0"
 description = "Tomogram particle picking and triage, ranked by embedding similarity"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,11 +20,12 @@ dependencies = [
     "scikit-learn>=1.2",
     "starfile>=0.5.10",
     "scipy>=1.10",
+    "matplotlib>=3.7",
 ]
 
 [project.urls]
-Homepage = "https://github.com/Image-Analysis-Hub/PickyMate"
-Documentation = "https://github.com/Image-Analysis-Hub/PickyMate/blob/main/docs/index.md"
+Homepage = "https://github.com/rkjensen/PickyMate-RKJ"
+Documentation = "https://github.com/rkjensen/PickyMate-RKJ/blob/main/docs/index.md"
 
 [project.optional-dependencies]
 # pytest for the tests, matplotlib for docs/make_figures.py; neither is needed to run PickyMate
