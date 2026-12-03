@@ -73,12 +73,12 @@ def duplicate_candidates(coords, radius, scores=None, matrices=None, max_angle=N
     if s.shape!=(len(xyz),) or not np.isfinite(s).all(): raise ValueError("Invalid duplicate scores.")
     if max_angle is not None and (matrices is None or len(matrices)!=len(xyz) or not 0<=max_angle<=180):
         raise ValueError("Orientations and angle threshold required.")
-    tree=cKDTree(xyz); removed=set(); keep=[]
+    tree=cKDTree(xyz); removed=set(); keep=[]; retained=set()
     for i in np.argsort(-s,kind="stable"):
         if i in removed: continue
-        keep.append(int(i))
+        keep.append(int(i)); retained.add(int(i))
         for j in tree.query_ball_point(xyz[i],radius):
-            if j==i or j in removed or j in keep: continue
+            if j==i or j in removed or j in retained: continue
             if max_angle is not None:
                 angle=np.degrees(Rotation.from_matrix(matrices[i].T@matrices[j]).magnitude())
                 if angle>max_angle: continue

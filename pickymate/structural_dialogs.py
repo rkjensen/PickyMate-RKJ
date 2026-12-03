@@ -43,7 +43,7 @@ def run_worker(win, total, func):
     # Modal progress keeps the volume alive and prevents dataset edits while
     # the worker holds it. No widget access from the worker thread.
     dlg=QtWidgets.QProgressDialog("Computing preview…","Cancel",0,total,win)
-    dlg.setWindowModality(QtCore.Qt.WindowModal); dlg.setMinimumDuration(0)
+    dlg.setWindowModality(QtCore.Qt.ApplicationModal); dlg.setMinimumDuration(0)
     dlg.setAutoClose(False); dlg.setAutoReset(False)
     worker=Worker(func,dlg); result=[]; errors=[]
     loop=QtCore.QEventLoop()

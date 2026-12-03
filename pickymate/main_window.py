@@ -224,6 +224,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
         self.mstructural.addAction("Aligned particle preview gallery...", lambda: self.structural_preview(True))
         self.mstructural.addAction("Average selected particles...", lambda: self.structural_preview(False))
         self.mstructural.addAction("Select possible duplicates...", self.structural_duplicates)
+        self.mstructural.addAction("Explore particle features...", self.explore_features)
+        self.mstructural.addAction("Save curation checkpoint...", self.curation_checkpoint)
 
         self._shortcuts_dialog = None
         self.mhelp = self.menuBar().addMenu("Help")
@@ -1915,6 +1917,24 @@ class TomoBoxer(QtWidgets.QMainWindow):
             path, self.session_name, (self.data.nx, self.data.ny, self.data.nz),
             self.apix, coordinate_apix=coord_apix,
             apply_shifts=not getattr(self.options, "star_ignore_shifts", False))
+
+    def explore_features(self):
+        from . import feature_explorer
+        feature_explorer.dialog(self)
+
+    def curation_checkpoint(self):
+        from . import checkpoint
+        parent = QtWidgets.QFileDialog.getExistingDirectory(self, "Choose checkpoint parent folder")
+        if not parent:
+            return
+        from datetime import datetime
+        dest = os.path.join(parent, self.session_name + "_checkpoint_" + datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
+        try:
+            self.save_picks()
+            result = checkpoint.create(self.picksdir, dest)
+            QtWidgets.QMessageBox.information(self, "Checkpoint", f"Saved {result}. Open it with --working_dir to branch from this state.")
+        except (ValueError, OSError) as exc:
+            QtWidgets.QMessageBox.warning(self, "Checkpoint", str(exc))
 
     def structural_preview(self, gallery):
         from . import structural_dialogs
