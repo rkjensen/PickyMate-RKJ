@@ -1,0 +1,31 @@
+name: Ground truth and wedge benchmark
+on:
+  workflow_dispatch:
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OPENBLAS_NUM_THREADS: 2
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: builab/subtomo2Chimera
+          ref: bba776d1022505de928f49547bf32d081506769e
+          path: reference-fixture
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -e . cryoet-data-portal
+      - run: python tools/validate_known_poses.py --reference reference-fixture/avg.mrc --out pose-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: known-pose-benchmark
+          path: |
+            pose-results/*.json
+            pose-results/*.png
+            pose-results/*.rawtlt
+            pose-results/*.mrc

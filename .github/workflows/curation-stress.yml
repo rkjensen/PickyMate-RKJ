@@ -1,0 +1,33 @@
+name: Curation and production stress validation
+on:
+  workflow_dispatch:
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [curation, stress]
+    env:
+      OPENBLAS_NUM_THREADS: 2
+      OMP_NUM_THREADS: 2
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - run: pip install -e . cryoet-data-portal
+      - if: matrix.test == 'curation'
+        run: python tools/validate_curation.py --out validation-results
+      - if: matrix.test == 'stress'
+        run: python tools/validate_large_session.py --out validation-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation-${{ matrix.test }}
+          path: |
+            validation-results/*report.json
+            validation-results/curation*.csv
