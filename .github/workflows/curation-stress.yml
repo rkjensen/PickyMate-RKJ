@@ -1,8 +1,5 @@
 name: Curation and production stress validation
 on:
-  push:
-    branches: [rkj/validation-suite]
-    paths: ['tools/validate_curation.py','tools/validate_large_session.py','.github/workflows/curation-stress.yml']
   workflow_dispatch:
 jobs:
   validation:

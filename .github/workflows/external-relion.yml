@@ -1,8 +1,5 @@
 name: External RELION fixed-pose comparison
 on:
-  push:
-    branches: [rkj/validation-suite]
-    paths: ['tools/validate_external_relion.py','.github/workflows/external-relion.yml']
   workflow_dispatch:
 jobs:
   relion:

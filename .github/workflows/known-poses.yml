@@ -1,8 +1,5 @@
 name: Ground truth and wedge benchmark
 on:
-  push:
-    branches: [rkj/validation-suite]
-    paths: ['tools/validate_known_poses.py','pickymate/wedge_preview.py','.github/workflows/known-poses.yml']
   workflow_dispatch:
 jobs:
   benchmark:
