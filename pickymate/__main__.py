@@ -113,6 +113,7 @@ def main():
     parser.add_argument("--apix", type=float, default=None, help="Override tomogram voxel size in Angstrom")
     parser.add_argument("--star-coordinate-apix", type=float, default=None, help="Legacy STAR coordinate pixel size in Angstrom; defaults to tomogram pixel size")
     parser.add_argument("--star-ignore-shifts", action="store_true", help="Display original STAR coordinates without subtracting origin shifts")
+    parser.add_argument("--coordinate-base", type=int, choices=[0,1], default=0, help="External XYZ/embedding coordinate base; 1 subtracts one voxel on import. Does not affect STAR or saved sets.")
     options = parser.parse_args()
     if any(v is not None and (not 0 < v < float('inf')) for v in (options.apix, options.star_coordinate_apix)):
         parser.error("pixel sizes must be finite and positive")

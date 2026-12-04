@@ -85,8 +85,8 @@ def read_particles(path, tomo_name, shape, display_apix, coordinate_apix=None, a
     if not np.isfinite(coords).all():
         raise ValueError("Non-finite STAR coordinates or shifts.")
     rounded = np.rint(coords)
-    # Upstream clips to [1, shape-1]. Refuse rather than corrupt coordinates.
-    if np.any(rounded < 1) or np.any(rounded >= shape):
+    # Internal coordinates use zero-based array indices.
+    if np.any(rounded < 0) or np.any(rounded >= shape):
         raise ValueError("STAR coordinates outside supported tomogram bounds. Check binning, origin shifts and coordinate conventions.")
     return StarImport(path, digest, block, selected.tolist(), coords)
 

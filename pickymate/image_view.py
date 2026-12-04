@@ -174,6 +174,24 @@ class ImageView2D(QtWidgets.QGraphicsView):
 
         self._apply_view_transform()
 
+    def set_mask_overlay(self, mask):
+        """Independent RGBA layer; never modifies the displayed density."""
+        if not hasattr(self, "_mask_item"):
+            self._mask_item = QtWidgets.QGraphicsPixmapItem()
+            self._mask_item.setZValue(-5)
+            self._mask_item.setAcceptedMouseButtons(QtCore.Qt.NoButton)
+            self._scene.addItem(self._mask_item)
+        if mask is None:
+            self._mask_item.hide()
+            return
+        rgba = np.zeros((*mask.shape, 4), dtype=np.uint8)
+        rgba[..., :3] = [40, 220, 180]
+        rgba[..., 3] = np.asarray(mask, dtype=bool) * 90
+        h, w = mask.shape
+        qimg = QtGui.QImage(rgba.tobytes(), w, h, w*4, QtGui.QImage.Format_RGBA8888).copy()
+        self._mask_item.setPixmap(QtGui.QPixmap.fromImage(qimg))
+        self._mask_item.show()
+
     def sizeHint(self):
         return QtCore.QSize(*self._sizehint)
 

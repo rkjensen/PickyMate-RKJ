@@ -1,0 +1,36 @@
+name: Real cryo-ET validation
+on:
+  push:
+    branches: [rkj/structural-curation]
+    paths: ['tools/validate_real_data.py', '.github/workflows/real-data.yml']
+  workflow_dispatch:
+jobs:
+  real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [embeddings, volume]
+    env:
+      QT_QPA_PLATFORM: offscreen
+      OPENBLAS_NUM_THREADS: 2
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - run: pip install -e . cryoet-data-portal
+      - run: python tools/validate_real_data.py --mode ${{ matrix.mode }} --out real-results --portal
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-${{ matrix.mode }}
+          path: |
+            real-results/*.json
+            real-results/*.csv
+            real-results/*.star
+            real-results/*.mrc
+          if-no-files-found: warn

@@ -1,0 +1,31 @@
+name: Real RELION fixture
+on:
+  push:
+    branches: [rkj/structural-curation]
+    paths: ['tools/validate_relion_fixture.py', '.github/workflows/real-relion.yml']
+  workflow_dispatch:
+jobs:
+  relion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      OPENBLAS_NUM_THREADS: 2
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: builab/subtomo2Chimera
+          ref: bba776d1022505de928f49547bf32d081506769e
+          path: external-fixture
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -e .
+      - run: python tools/validate_relion_fixture.py external-fixture real-relion-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-relion
+          path: real-relion-results/report.json
+          if-no-files-found: warn
