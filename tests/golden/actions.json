@@ -89,6 +89,15 @@
   "tooltip": "Ranks the current tab's particles by their Mahalanobis distance to the \"close to\" set's embedding distribution, then lays them out closest-first. Set a \"far from\" set too for a contrastive rank: distance-to-\"close to\" minus distance-to-\"far from\", favoring particles near the first and away from the second. \"Sort by Rank\" (below) re-displays this same result later without recomputing it.",
   "visible": true
  },
+ "TomoBoxer/QMenu/Aligned particle preview gallery...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Aligned particle preview gallery",
+  "visible": true
+ },
  "TomoBoxer/QMenu/Attach Embeddings to Current Particles...": {
   "checkable": false,
   "checked": false,
@@ -96,6 +105,15 @@
   "enabled": true,
   "shortcuts": [],
   "tooltip": "Add another method's embeddings to the particles already imported, so the same picks can be ranked by each method and compared.",
+  "visible": true
+ },
+ "TomoBoxer/QMenu/Average selected particles...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Average selected particles",
   "visible": true
  },
  "TomoBoxer/QMenu/Customize Keyboard Shortcuts...": {
@@ -116,6 +134,24 @@
   "tooltip": "Edit",
   "visible": true
  },
+ "TomoBoxer/QMenu/Explore particle features...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Explore particle features",
+  "visible": true
+ },
+ "TomoBoxer/QMenu/Export Confirmed to RELION STAR...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Export Confirmed to RELION STAR",
+  "visible": true
+ },
  "TomoBoxer/QMenu/Export Particle Coordinates...": {
   "checkable": false,
   "checked": false,
@@ -123,6 +159,15 @@
   "enabled": true,
   "shortcuts": [],
   "tooltip": "Export Particle Coordinates",
+  "visible": true
+ },
+ "TomoBoxer/QMenu/Export dataset / classes to STAR...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Export dataset / classes to STAR",
   "visible": true
  },
  "TomoBoxer/QMenu/File": {
@@ -141,6 +186,15 @@
   "enabled": true,
   "shortcuts": [],
   "tooltip": "Help",
+  "visible": true
+ },
+ "TomoBoxer/QMenu/Hide segmentation overlay": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Hide segmentation overlay",
   "visible": true
  },
  "TomoBoxer/QMenu/Import Particle List with Embeddings...": {
@@ -172,6 +226,24 @@
   "tooltip": "Keyboard Shortcuts",
   "visible": true
  },
+ "TomoBoxer/QMenu/Load segmentation overlay...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Load segmentation overlay",
+  "visible": true
+ },
+ "TomoBoxer/QMenu/Multiclass / combined feature prediction...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Multiclass / combined feature prediction",
+  "visible": true
+ },
  "TomoBoxer/QMenu/Save": {
   "checkable": false,
   "checked": false,
@@ -179,6 +251,24 @@
   "enabled": true,
   "shortcuts": [],
   "tooltip": "Save",
+  "visible": true
+ },
+ "TomoBoxer/QMenu/Save curation checkpoint...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Save curation checkpoint",
+  "visible": true
+ },
+ "TomoBoxer/QMenu/Select possible duplicates...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Select possible duplicates",
   "visible": true
  },
  "TomoBoxer/QMenu/Set": {
@@ -197,6 +287,24 @@
   "enabled": true,
   "shortcuts": [],
   "tooltip": "Settings",
+  "visible": true
+ },
+ "TomoBoxer/QMenu/Structural": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Structural",
+  "visible": true
+ },
+ "TomoBoxer/QMenu/Template overlay / recenter suggestions...": {
+  "checkable": false,
+  "checked": false,
+  "context": "ShortcutContext.WindowShortcut",
+  "enabled": true,
+  "shortcuts": [],
+  "tooltip": "Template overlay / recenter suggestions",
   "visible": true
  },
  "TomoBoxer/QMenu/Tools": {

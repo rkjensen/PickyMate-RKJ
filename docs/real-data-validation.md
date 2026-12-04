@@ -58,3 +58,11 @@ convention. The revised test explicitly reports edge candidates, uses only
 strictly interior coordinates without changing their positions, and measures
 label sensitivity to a hypothetical one-voxel shift. No production import
 convention was silently altered.
+
+## Real-volume quick average (2026-12-04)
+
+[Actions run 47282398848](https://github.com/rkjensen/PickyMate-RKJ/actions/runs/47282398848) passed on the actual TS_028 author-submitted reconstruction. 512 independently annotated ribosome centers were randomly sampled (seed 42) away from volume edges, imported through Qt as one-based XYZ and converted to zero-based voxel centers. Two disjoint halves of 256 particles and 388 displaced controls were calculated, using per-crop standardization, with no rotational alignment or wedge/CTF correction. Box 32 cubed; 13.4808 A/voxel. Full support was 512 at every voxel. Half-map real-space correlation 0.724 (entire box), 0.855 (central sphere of radius 10 voxels); control correlation 0.014 (central sphere). GUI import and calculation test took 6.4 seconds. The downloaded MRCs were independently checked for finite values, shape, sampling, and half-average consistency. These are engineering/reproducibility checks, not FSC resolution estimates or a biological orientation validation.
+
+![Actual central slices, XY, XZ, YZ](real-average-central-slices.png)
+
+The full-resolution comparison plot, average, half-maps, displaced control, support and report are in the [run artifact](https://github.com/rkjensen/PickyMate-RKJ/actions/runs/47282398848#artifacts). The workflow and script can reproduce them. Original candidate one-based conversion retains all 16,737 rows; 3,757 match deposited centers within 10 voxels (rather than 3,749 before correction). The earlier raw-coordinate classification benchmark is exploratory and should be rerun with explicit coordinate conventions before scientific interpretation.

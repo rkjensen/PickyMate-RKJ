@@ -1,0 +1,44 @@
+name: Accept reviewed GUI baselines once
+on:
+  push:
+    branches: [rkj/validation-and-average]
+    paths: ['.github/workflows/reviewed-goldens.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  reviewed:
+    if: github.ref == 'refs/heads/rkj/validation-and-average'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: visual-regression
+          run-id: 47282398658
+          github-token: ${{ github.token }}
+          path: reviewed-images
+      - name: Verify the exact images already inspected
+        run: |
+          cd reviewed-images
+          echo '6405cfbddbc2c4c8b1fa4d7cafa8d84631e785ee7370fc576750f1772c44349f  main.actual.png' | sha256sum -c -
+          echo '46569adf6134895e762aa487af72b625dfb6c4a5ea6f0008863037e8077fa105  particle_list.actual.png' | sha256sum -c -
+          cp main.actual.png ../tests/golden/main.png
+          cp particle_list.actual.png ../tests/golden/particle_list.png
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - run: pip install -e '.[dev]'
+      - name: Verify all tests against reviewed images
+        run: python -m pytest -q
+      - name: Commit only the two verified baseline images
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tests/golden/main.png tests/golden/particle_list.png
+          git commit -m "Update inspected GUI baseline screenshots"
+          git push origin HEAD:refs/heads/rkj/validation-and-average
