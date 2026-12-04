@@ -1,0 +1,36 @@
+name: LSU-only alignment and omitted SSU validation
+on:
+  push:
+    branches: [rkj/lsu-only-validation]
+    paths: ['tools/lsu_omission.py', '.github/workflows/lsu-omission.yml']
+  workflow_dispatch:
+jobs:
+  omit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OPENBLAS_NUM_THREADS: 2
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -e . cryoet-data-portal gemmi
+      - run: curl -fL --retry 2 --max-time 120 https://files.rcsb.org/download/7B7D.cif.gz -o 7B7D.cif.gz && gunzip 7B7D.cif.gz
+      - run: python tools/lsu_omission.py --model 7B7D.cif --out omission
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lsu-omission
+          path: |
+            omission/lsu_model.mrc
+            omission/ssu*.mrc
+            omission/experimental.mrc
+            omission/half*.mrc
+            omission/control.mrc
+            omission/heldout*.mrc
+            omission/*.json
+            omission/*.png
+            omission/*.npz
+          if-no-files-found: warn
