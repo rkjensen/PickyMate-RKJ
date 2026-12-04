@@ -43,7 +43,7 @@ def run_relion(folder,cubes,R,d,apix):
     return compare_maps(own,result)
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--out",required=True);p.add_argument("--reference",required=True)
+    p=argparse.ArgumentParser();p.add_argument("--out",required=True);p.add_argument("--reference",required=True);p.add_argument("--refine",action="store_true")
     a=p.parse_args();out=Path(a.out).resolve();out.mkdir(parents=True,exist_ok=True)
     rng=np.random.default_rng(42);n=32;apix=13.4808
     # asymmetric phantom, exact cardinal poses and nonzero shifts.
@@ -84,4 +84,36 @@ def main():
     report=dict(phantom=phantom_result,experimental=real,particles=len(cubes),
         scope="Same 64 experimental crops and fixed PickyMate poses, RELION reconstruction without CTF. No independent RELION orientation refinement or modern tilt-space STA.")
     (out/"external_report.json").write_text(json.dumps(report,indent=2));print("RELION RESULT "+json.dumps(report),flush=True)
+    if a.refine:
+        # Legacy CPU 3D classification with K=1 (two independent orientation
+        # search iterations). No CTF or tilt-space correction in either method.
+        from scipy import fft
+        q=np.linalg.norm(w.grid(n),axis=-1)/apix
+        low=fft.ifftn(fft.fftn(ref)*(q<=1/65)).real
+        refpath=out/"ref_65A.mrc";write(refpath,low,apix)
+        blocks=starfile.read(out/"experimental"/"particles.star",always_dict=True)
+        for k in ("rlnAngleRot","rlnAngleTilt","rlnAnglePsi","rlnOriginXAngst","rlnOriginYAngst","rlnOriginZAngst"):
+            blocks["particles"][k]=0.
+        inputpath=out/"independent.star";starfile.write(blocks,inputpath,overwrite=True)
+        prefix=out/"independent_refine"/"run";prefix.parent.mkdir(exist_ok=True)
+        cmd=["relion_refine","--i",str(inputpath),"--o",str(prefix),"--ref",str(refpath),
+             "--iter","2","--K","1","--ini_high","65","--strict_highres_exp","65",
+             "--sym","C1","--particle_diameter","300","--healpix_order","1","--oversampling","1",
+             "--offset_range",str(2*apix),"--offset_step",str(apix),"--j","2","--dont_check_norm",
+             "--tau2_fudge","4","--pool","1"]
+        (out/"refine_command.json").write_text(json.dumps(cmd,indent=2))
+        subprocess.run(cmd,check=True,timeout=420)
+        result=Path(str(prefix)+"_it002_class001.mrc")
+        table=starfile.read(str(prefix)+"_it002_data.star",always_dict=True)["particles"]
+        input_table=blocks["particles"]
+        table=table.set_index("rlnImageName").loc[input_table.rlnImageName].reset_index()
+        er=Rotation.from_euler("ZYZ",table[["rlnAngleRot","rlnAngleTilt","rlnAnglePsi"]].to_numpy(),degrees=True).as_matrix().transpose(0,2,1)
+        ed=-table[["rlnOriginXAngst","rlnOriginYAngst","rlnOriginZAngst"]].to_numpy()/apix
+        np.savez(out/"relion_independent_poses.npz",uid=np.arange(len(cubes)),rotation=er,shift_xyz=ed)
+        from compare_external_sta import compare_poses
+        rr=compare_maps(out/"experimental"/"pickymate.mrc",result)
+        rr["poses"]=compare_poses(out/"poses.npz",out/"relion_independent_poses.npz")
+        rr["scope"]="Independent RELION 3.1 K=1 refinement, 2 iterations, same 64 extracted volumes, no CTF; different scoring/sampling and regularization."
+        (out/"independent_report.json").write_text(json.dumps(rr,indent=2));print("RELION INDEPENDENT "+json.dumps(rr),flush=True)
+
 if __name__=="__main__":main()
