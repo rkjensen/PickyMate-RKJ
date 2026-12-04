@@ -1,7 +1,9 @@
 # Validation suite: five priorities
 
-This branch builds on PR #4 and adds experimental preview math, independent
-validation tools, and an atomic single-class pick save. It does not change
+This suite builds on PR #4 and brings the validation changes originally
+merged into the experimental branch in PR #5 to the main branch for review.
+It adds experimental preview math, independent validation tools, and an
+atomic single-class pick save. It does not change
 the default ranking, GUI averaging or production coordinate conventions.
 
 ## Verified runs
@@ -45,6 +47,17 @@ and fixed-pose reconstruction, not independent alignment accuracy. The
 optional --refine mode runs two iterations of independent legacy CPU K=1
 refinement without CTF. The generic compare_external_sta.py requires matched
 UIDs and maps in an agreed coordinate frame; it never silently registers maps.
+
+[Independent refinement, run 47288029335](https://github.com/rkjensen/PickyMate-RKJ/actions/runs/47288029335/job/144889356031)
+completed on the same 64 extracted volumes using RELION 3.1.3, CPU K=1,
+two iterations, and no CTF. Compared with the PickyMate result in the agreed
+frame, the real-space map correlation was **0.5474**. Median per-particle pose
+disagreement was **131.5°** and median shift disagreement was **3.99 voxels**.
+The shared-pose correlation of **0.9147** above supports pose convention and
+reconstruction parity; it does not establish independent pose recovery.
+The independent algorithms used different search/scoring and regularization,
+and experimental poses have no known ground truth, so the disagreement does
+not identify which poses are correct. Independent alignment remains unvalidated.
 
 ### 4. Corrected one-to-one curation benchmark
 
