@@ -1,0 +1,40 @@
+name: Rough experimental ribosome alignment
+on:
+  push:
+    branches: [rkj/rough-ribosome-alignment]
+    paths: ['tools/rough_ribosome_alignment.py', '.github/workflows/rough-ribosome.yml']
+  workflow_dispatch:
+jobs:
+  align:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OPENBLAS_NUM_THREADS: 2
+      OMP_NUM_THREADS: 2
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: builab/subtomo2Chimera
+          ref: bba776d1022505de928f49547bf32d081506769e
+          path: reference-fixture
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -e . cryoet-data-portal scikit-image
+      - run: python tools/rough_ribosome_alignment.py --reference reference-fixture/avg.mrc --out rough-alignment
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rough-ribosome-alignment
+          path: |
+            rough-alignment/aligned*.mrc
+            rough-alignment/half*.mrc
+            rough-alignment/heldout*.mrc
+            rough-alignment/reference*.mrc
+            rough-alignment/unaligned.mrc
+            rough-alignment/*.png
+            rough-alignment/*.json
+            rough-alignment/*.npz
+          if-no-files-found: warn
