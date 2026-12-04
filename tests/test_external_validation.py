@@ -7,7 +7,7 @@ from pickymate import wedge_preview as w, structural
 
 def test_external_pose_uid_alignment(tmp_path):
     a=tmp_path/"a.npz";b=tmp_path/"b.npz"
-    R=Rotation.from_euler("z",[10,20],degrees=True).as_matrix()
+    R=Rotation.from_euler("z",[[10],[20]],degrees=True).as_matrix()
     d=np.array([[1,2,3],[-1,0,1]])
     np.savez(a,uid=[3,9],rotation=R,shift_xyz=d)
     np.savez(b,uid=[9,3],rotation=R[::-1],shift_xyz=d[::-1])
