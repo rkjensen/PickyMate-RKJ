@@ -14,7 +14,7 @@ import shutil
 import sys
 import numpy as np
 import mrcfile
-from . import metadata, relion
+from . import metadata, relion, coordinates
 
 
 def _positive(value, default):
@@ -88,12 +88,14 @@ def prepare(manifest, destination, method, model, model_python, repo_root,
                 coords=imp.coordinates
                 particle_list=snapshot
             else:
-                coords=np.asarray(metadata.load_particle_list(str(picks)),float)
+                base=(row.get("coordinate_base") or "0").strip()
+                if base not in ("0", "1"): raise ValueError("coordinate_base must be 0 or 1.")
+                coords=coordinates.normalize(metadata.load_particle_list(str(picks)),shape,int(base))
                 particle_list=coord_path
             if coords.ndim!=2 or coords.shape[1]!=3 or not len(coords) or not np.isfinite(coords).all():
                 raise ValueError(f"{name}: invalid or empty coordinate list.")
             xyz=np.rint(coords).astype(int)
-            if np.any(xyz<1) or np.any(xyz>=shape):
+            if np.any(xyz<0) or np.any(xyz>=shape):
                 raise ValueError(f"{name}: coordinates outside supported bounds.")
             np.savetxt(coord_path,xyz,fmt="%d")
             out=dest/"outputs"/f"{i:05d}"
@@ -112,7 +114,7 @@ def prepare(manifest, destination, method, model, model_python, repo_root,
             session.append(dict(tomogram=str(tomo),working_dir=str(working_dir),
                                 embedded_particle_list=str(particle_list),
                                 companion_tomogram=str(emb_volume) if emb_volume!=tomo else "",
-                                apix=apix,star_coordinate_apix=coord_apix,star_ignore_shifts=str(ignore).lower(),
+                                apix=apix,star_coordinate_apix=coord_apix,star_ignore_shifts=str(ignore).lower(),coordinate_base=0,
                                 **{method+"_embeddings":str(out/filename)}))
         (dest/"jobs.json").write_text(json.dumps(jobs,indent=2))
         with (dest/"session.csv").open("w",newline="") as f:

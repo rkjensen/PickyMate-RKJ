@@ -1,0 +1,35 @@
+name: Real subtomogram average
+on:
+  push:
+    branches: [rkj/validation-and-average]
+    paths: ['tools/quick_real_average.py', '.github/workflows/quick-average.yml', 'pickymate/**']
+  workflow_dispatch:
+jobs:
+  average:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      QT_QPA_PLATFORM: offscreen
+      OPENBLAS_NUM_THREADS: 2
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - run: pip install -e '.[dev]' cryoet-data-portal
+      - run: python tools/quick_real_average.py --out real-average
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-subtomogram-average
+          path: |
+            real-average/average.mrc
+            real-average/half1.mrc
+            real-average/half2.mrc
+            real-average/offset_control.mrc
+            real-average/support.mrc
+            real-average/*.png
+            real-average/*.json
+          if-no-files-found: warn

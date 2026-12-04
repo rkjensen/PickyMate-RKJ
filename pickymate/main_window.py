@@ -957,7 +957,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
                     print(f"Imported {count} particle(s) into new set \"{unique_name}\", "
                           f"with {method} embeddings attached")
                 else:
-                    added = self.attach_embeddings(method, emb_path, umap_path)
+                    base = 0 if embedded_list and embedded_list.lower().endswith(".star") else getattr(options, "coordinate_base", 0)
+                    added = self.attach_embeddings(method, emb_path, umap_path, coordinate_base=base)
                     print(f"Attached {method} embeddings to the same particles "
                           f"({', '.join(added)})")
                 for note in self.last_import_notes:
@@ -1487,13 +1488,13 @@ class TomoBoxer(QtWidgets.QMainWindow):
         embedded = [(b.embedding_row, b) for b in self.boxes if b.embedding_row is not None]
         if not embedded:
             return 0, None
-        n = max(row for row, _ in embedded) + 1
+        n = max([max(row for row, _ in embedded) + 1] + [s["n"] for s in self.embedding_spaces.values()])
         coords = np.full((n, 3), np.nan, dtype=np.float64)
         for row, box in embedded:
             coords[row] = (box.x, box.y, box.z)
         return n, coords
 
-    def attach_embeddings(self, method, embeddings_path, umap_path=None):
+    def attach_embeddings(self, method, embeddings_path, umap_path=None, coordinate_base=None):
         """Attach another method's embeddings to particles that are
         already imported, rather than importing a new set -- this is what
         makes "rank the same picks by CryoSIAM and by TomoTwin, and
@@ -1519,21 +1520,26 @@ class TomoBoxer(QtWidgets.QMainWindow):
             raise ValueError(
                 f"{embeddings_path!r} holds {len(bundle['embeddings'])} particle(s), but "
                 f"{n} particle(s) here already carry an embedding row.")
-        self._check_against_rows(bundle.get("coords_xyz"), row_coords, embeddings_path)
+        base = getattr(self.options, "coordinate_base", 0) if coordinate_base is None else coordinate_base
+        if base not in (0, 1):
+            raise ValueError("Coordinate base must be 0 or 1.")
+        def converted(coords):
+            return None if coords is None else np.asarray(coords, dtype=float) - base
+        self._check_against_rows(converted(bundle.get("coords_xyz")), row_coords, embeddings_path)
         self._note_volume_shape(bundle.get("volume_shape_zyx"))
 
-        added = [self._register_embedding_space(
-            method, "embeddings", bundle["embeddings"], embeddings_path)]
-
+        umap_data = None
         if umap_path:
             umap_data = embeddings_io.load_umap(method, umap_path)
             if len(umap_data["umap_xy"]) != n:
                 raise ValueError(
                     f"{umap_path!r} has {len(umap_data['umap_xy'])} row(s), but "
                     f"{n} particle(s) here carry an embedding row.")
-            self._check_against_rows(umap_data.get("coords_xyz"), row_coords, umap_path)
-            added.append(self._register_embedding_space(
-                method, "umap", umap_data["umap_xy"], umap_path))
+            self._check_against_rows(converted(umap_data.get("coords_xyz")), row_coords, umap_path)
+        # Commit only after the full bundle, including optional UMAP, validates.
+        added = [self._register_embedding_space(method, "embeddings", bundle["embeddings"], embeddings_path)]
+        if umap_data is not None:
+            added.append(self._register_embedding_space(method, "umap", umap_data["umap_xy"], umap_path))
 
         self._save_embedding_spaces()
         return added
@@ -1546,10 +1552,12 @@ class TomoBoxer(QtWidgets.QMainWindow):
         import without invalidating everyone else's row."""
         if own_coords is None or row_coords is None:
             return
+        if np.shape(own_coords) != np.shape(row_coords):
+            raise ValueError(f"{path!r}: coordinate array shape mismatch.")
         known = ~np.isnan(row_coords[:, 0])
         if not known.any():
             return
-        if not np.allclose(own_coords[known], row_coords[known], atol=1.0, rtol=0):
+        if not np.allclose(own_coords[known], row_coords[known], atol=0.500001, rtol=0):
             raise ValueError(
                 f"{path!r}'s own recorded coordinates don't match the particles "
                 f"already here, row for row -- it doesn't appear to describe the "
@@ -1607,6 +1615,8 @@ class TomoBoxer(QtWidgets.QMainWindow):
         show. Raises ValueError -- message meant to be shown to the user
         directly -- on any validation failure."""
         self.last_import_notes = []
+        if any(b.embedding_row is not None for b in self.boxes) or self.embedding_spaces:
+            raise ValueError("A particle embedding bundle is already attached. Use Attach Embeddings to add a model to the same rows, or use a new working directory.")
 
         coords = None
         star = None
@@ -1857,7 +1867,10 @@ class TomoBoxer(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.information(self, title, "An embeddings file is required.")
             return
         try:
-            added = self.attach_embeddings(method, emb_path, umap_path)
+            base = self._choose_coordinate_base()
+            if base is None:
+                return
+            added = self.attach_embeddings(method, emb_path, umap_path, coordinate_base=base)
         except (ValueError, OSError) as e:
             QtWidgets.QMessageBox.critical(self, title, str(e))
             return

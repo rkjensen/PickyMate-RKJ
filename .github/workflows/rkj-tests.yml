@@ -12,11 +12,8 @@ jobs:
           python-version: '3.11'
       - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
       - run: pip install -e '.[dev]'
-      - name: Functional and regression tests
-        run: python -m pytest -q -k 'not test_golden'
-      - name: Visual baseline comparison (review separately)
-        continue-on-error: true
-        run: python -m pytest -q -k test_golden
+      - name: Functional and visual regression tests
+        run: python -m pytest -q
       - name: Upload visual review screenshots
         if: always()
         uses: actions/upload-artifact@v4
