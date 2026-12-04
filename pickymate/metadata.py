@@ -193,11 +193,21 @@ def load_class_records(pdir: str, classname: str) -> list:
 
 
 def _write_records_csv(path: str, records) -> None:
-    with open(path, "w") as out:
-        out.write("x,y,z,uid,embedding_row,score\n")
-        for r in records:
-            fields = [r["x"], r["y"], r["z"]] + [r.get(name) for name in _RECORD_FIELDS]
-            out.write(",".join("" if v is None else str(v) for v in fields) + "\n")
+    import tempfile
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, temporary = tempfile.mkstemp(prefix=".picks-", dir=directory)
+    try:
+        with os.fdopen(fd, "w") as out:
+            out.write("x,y,z,uid,embedding_row,score\n")
+            for r in records:
+                fields = [r["x"], r["y"], r["z"]] + [r.get(name) for name in _RECORD_FIELDS]
+                out.write(",".join("" if v is None else str(v) for v in fields) + "\n")
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def save_class_records(pdir: str, classname: str, records) -> None:
