@@ -1,0 +1,39 @@
+name: Bias-controlled experimental ribosome refinement
+on:
+  workflow_dispatch:
+jobs:
+  refine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      OPENBLAS_NUM_THREADS: 2
+      OMP_NUM_THREADS: 2
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: builab/subtomo2Chimera
+          ref: bba776d1022505de928f49547bf32d081506769e
+          path: reference-fixture
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -e . cryoet-data-portal
+      - run: python tools/bias_controlled_alignment.py --reference reference-fixture/avg.mrc --out bias-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bias-controlled-ribosome-refinement
+          path: |
+            bias-results/*.png
+            bias-results/*.json
+            bias-results/seed*.mrc
+            bias-results/refined.mrc
+            bias-results/half*.mrc
+            bias-results/control*.mrc
+            bias-results/random*.mrc
+            bias-results/heldout*.mrc
+            bias-results/unaligned.mrc
+            bias-results/*.npz
+          if-no-files-found: warn
